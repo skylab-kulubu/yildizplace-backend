@@ -30,4 +30,13 @@ public interface EskylabLoginService {
      * domain): no user, and the frontend with ?sso=no_school_email.
      */
     EskylabLoginResult finish(String state, String code, String error, String browser, String clientIp);
+
+    /**
+     * Where the browser goes after its Place session ended, given how that session
+     * was opened: for an e-skylab session Keycloak's end-session endpoint, which ends
+     * the e-skylab session too and then sends the browser to the frontend; for any
+     * other session, or when Keycloak cannot be reached, the frontend directly. The
+     * return path is checked as the login checks it.
+     */
+    URI logout(String returnPath, boolean eskylabSession);
 }

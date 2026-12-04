@@ -112,7 +112,20 @@ public class PlaceSessions {
         }
     }
 
-    /** Ends the Place session of this request, if it has one, and deletes the login cookies. Keycloak is not told. */
+    /**
+     * How the session of this request was opened, or null: no session, or one from before
+     * sources were recorded (a mail login). Ended elevated sessions count too, until end removes them.
+     */
+    public SessionSource source(HttpServletRequest request) {
+        String sessionToken = sessionToken(request);
+        UserToken session = sessionToken == null ? null : userTokenService.findSession(sessionToken);
+        return session == null ? null : session.getSource();
+    }
+
+    /**
+     * Ends the Place session of this request, if it has one, and deletes the login cookies.
+     * Keycloak is not told here; the e-skylab logout (EskylabLoginController) sends the browser there.
+     */
     public void end(HttpServletRequest request, HttpServletResponse response) {
         String sessionToken = sessionToken(request);
         if (sessionToken != null) {

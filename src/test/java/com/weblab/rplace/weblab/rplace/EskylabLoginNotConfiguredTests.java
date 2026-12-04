@@ -1,5 +1,6 @@
 package com.weblab.rplace.weblab.rplace;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -41,6 +42,14 @@ class EskylabLoginNotConfiguredTests {
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(cookie().doesNotExist("user_token"));
+	}
+
+	@Test
+	void theLogoutStillDeletesThePlaceCookies() throws Exception {
+		mockMvc.perform(get("/api/auth/eskylab/logout").cookie(new Cookie("user_token", "a-session")))
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(cookie().maxAge("user_token", 0))
+				.andExpect(cookie().maxAge("isAdmin", 0));
 	}
 
 }

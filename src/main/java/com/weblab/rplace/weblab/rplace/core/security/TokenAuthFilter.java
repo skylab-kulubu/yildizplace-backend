@@ -43,6 +43,8 @@ import java.time.Clock;
 @Component
 public class TokenAuthFilter extends OncePerRequestFilter {
 
+    private static final String ESKYLAB_LOGOUT = "/api/auth/eskylab/logout";
+
     private final UserTokenService userTokenService;
 
     private final UserService userService;
@@ -73,7 +75,10 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String token = PlaceSessions.sessionToken(request);
-        UserToken session = token == null ? null : userTokenService.findSession(token);
+        // The e-skylab logout needs no login: it ends the session itself, whatever state it is in
+        // (ended, banned user), and sends the browser on to Keycloak.
+        UserToken session = token == null || ESKYLAB_LOGOUT.equals(request.getRequestURI())
+                ? null : userTokenService.findSession(token);
 
         if (session != null && session.hasEndedBy(clock.instant())) {
             // Ended, not kept on as a user session: the next login reads the person's roles afresh.

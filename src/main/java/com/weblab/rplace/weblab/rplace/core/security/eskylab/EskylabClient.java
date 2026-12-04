@@ -26,6 +26,7 @@ import com.nimbusds.oauth2.sdk.id.State;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.openid.connect.sdk.AuthenticationRequest;
+import com.nimbusds.openid.connect.sdk.LogoutRequest;
 import com.nimbusds.openid.connect.sdk.Nonce;
 import com.nimbusds.openid.connect.sdk.OIDCScopeValue;
 import com.nimbusds.openid.connect.sdk.OIDCTokenResponse;
@@ -119,6 +120,21 @@ public class EskylabClient {
             request.prompt(new Prompt(Prompt.Type.NONE));
         }
         return request.build().toURI();
+    }
+
+    /**
+     * Keycloak's end-session endpoint for an RP-initiated logout (OpenID Connect
+     * RP-Initiated Logout 1.0): client_id names this client, post_logout_redirect_uri
+     * where Keycloak sends the browser afterwards. Place keeps no ID token (ADR 0060),
+     * so there is no id_token_hint and Keycloak asks the person to confirm the logout.
+     * The address must be one of the client's valid post logout redirect URIs.
+     */
+    public URI logoutRequest(URI postLogoutRedirect) throws EskylabLoginException {
+        URI endSession = discover().metadata().getEndSessionEndpointURI();
+        if (endSession == null) {
+            throw new EskylabLoginException("Keycloak's discovery document has no end_session_endpoint");
+        }
+        return new LogoutRequest(endSession, null, null, new ClientID(clientId), postLogoutRedirect, null, null).toURI();
     }
 
     /**

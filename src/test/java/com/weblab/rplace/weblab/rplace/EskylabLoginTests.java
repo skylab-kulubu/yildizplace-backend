@@ -21,6 +21,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -357,6 +358,77 @@ class EskylabLoginTests {
 				.doesNotContain(EskylabLogin.queryOf(back).get("code"));
 	}
 
+	@Test
+	void theEskylabLogoutEndsThePlaceSessionAndSendsTheBrowserToKeycloaksEndSession() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.eskylab@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		int keycloakRequests = FakeEskylab.requests().size();
+
+		URI keycloak = redirectOf(eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(cookie().maxAge("user_token", 0))
+				.andExpect(cookie().maxAge("isAdmin", 0)));
+
+		assertThat(keycloak.toString()).startsWith(FakeEskylab.issuer() + "/endsession?");
+		assertThat(EskylabLogin.queryOf(keycloak))
+				.containsEntry("client_id", "place")
+				.containsEntry("post_logout_redirect_uri", FRONTEND + "/")
+				.doesNotContainKey("id_token_hint");
+		placeAPixelWith(mockMvc, session).andExpect(status().isForbidden());
+		// The browser ends the e-skylab session; the backend sends Keycloak nothing.
+		assertThat(FakeEskylab.requests()).hasSize(keycloakRequests);
+	}
+
+	@Test
+	void theEskylabLogoutComesBackToACheckedPathOnTheFrontend() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.donus@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		URI toPlay = redirectOf(eskylabLogout(session, "returnTo", "/play").andExpect(status().isFound()));
+		assertThat(EskylabLogin.queryOf(toPlay)).containsEntry("post_logout_redirect_uri", FRONTEND + "/play");
+
+		Cookie another = logIn(mockMvc, claims("school_email", "cikis.disari@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		URI elsewhere = redirectOf(eskylabLogout(another, "returnTo", "https://evil.example/").andExpect(status().isFound()));
+		assertThat(EskylabLogin.queryOf(elsewhere)).containsEntry("post_logout_redirect_uri", FRONTEND + "/");
+	}
+
+	@Test
+	void anEndedElevatedSessionStillLogsOutAtKeycloak() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.yetkili@std.yildiz.edu.tr",
+				"resource_access", FakeEskylab.placeClientRoles("place:admin")))
+				.andReturn().getResponse().getCookie("user_token");
+		clock.advance(Duration.ofHours(9));
+
+		URI keycloak = redirectOf(eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(cookie().maxAge("user_token", 0)));
+
+		assertThat(keycloak.toString()).startsWith(FakeEskylab.issuer() + "/endsession?");
+		assertThat(sessionsOf("cikis.yetkili@std.yildiz.edu.tr")).isZero();
+	}
+
+	@Test
+	void theEskylabLogoutOfAMailSessionGoesStraightToTheFrontend() throws Exception {
+		Cookie session = openLink(mockMvc, MailLogin.requestLink(mockMvc, smtp, "cikis.mail@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		int keycloakRequests = FakeEskylab.requests().size();
+
+		eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl(FRONTEND + "/"))
+				.andExpect(cookie().maxAge("user_token", 0));
+
+		placeAPixelWith(mockMvc, session).andExpect(status().isForbidden());
+		assertThat(FakeEskylab.requests()).hasSize(keycloakRequests);
+	}
+
+	@Test
+	void theEskylabLogoutWithoutASessionGoesStraightToTheFrontend() throws Exception {
+		mockMvc.perform(get("/api/auth/eskylab/logout"))
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl(FRONTEND + "/"));
+	}
+
 	/** Refused: back on the frontend with ?sso=error, and not logged in. */
 	private static void assertRefused(ResultActions callback) throws Exception {
 		callback.andExpect(status().isFound())
@@ -369,6 +441,24 @@ class EskylabLoginTests {
 		callback.andExpect(status().isFound())
 				.andExpect(redirectedUrl(FRONTEND + "/?sso=no_school_email"))
 				.andExpect(cookie().doesNotExist("user_token"));
+	}
+
+	/** GET /api/auth/eskylab/logout as a browser navigation with this session cookie and query parameters (name, value, ...). */
+	private ResultActions eskylabLogout(Cookie session, String... parameters) throws Exception {
+		MockHttpServletRequestBuilder request = get("/api/auth/eskylab/logout").cookie(session);
+		for (int i = 0; i < parameters.length; i += 2) {
+			request.param(parameters[i], parameters[i + 1]);
+		}
+		return mockMvc.perform(request);
+	}
+
+	private static URI redirectOf(ResultActions response) {
+		return URI.create(response.andReturn().getResponse().getRedirectedUrl());
+	}
+
+	private int sessionsOf(String schoolMail) {
+		return database.queryForObject("SELECT count(*) FROM user_tokens t JOIN users u ON u.id = t.user_id"
+				+ " WHERE u.school_mail = ? AND t.kind = 'SESSION'", Integer.class, schoolMail);
 	}
 
 	private int accountsOf(String schoolMail) {

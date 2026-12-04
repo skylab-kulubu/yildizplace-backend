@@ -155,6 +155,21 @@ public class EskylabLoginManager implements EskylabLoginService {
         }
     }
 
+    @Override
+    public URI logout(String requestedReturnPath, boolean eskylabSession) {
+        URI frontendUrl = frontend.url(frontend.returnPath(requestedReturnPath), null);
+        if (!eskylabSession) {
+            return frontendUrl;
+        }
+        try {
+            return keycloak.logoutRequest(frontendUrl);
+        } catch (EskylabLoginException e) {
+            // The Place session has ended already; only the e-skylab session stays.
+            log.warn("e-skylab logout could not reach Keycloak: {}", e.getMessage());
+            return frontendUrl;
+        }
+    }
+
     // The attempt this callback belongs to, removed so that it works only once.
     private EskylabLoginAttempt take(String state, String browser) throws EskylabLoginException {
         if (state == null || state.isBlank()) {

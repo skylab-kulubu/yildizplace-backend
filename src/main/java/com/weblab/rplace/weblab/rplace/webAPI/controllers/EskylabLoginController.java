@@ -7,6 +7,7 @@ import com.weblab.rplace.weblab.rplace.core.security.PlaceSessions;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
+import com.weblab.rplace.weblab.rplace.entities.SessionSource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,8 @@ import java.util.regex.Pattern;
 /**
  * The e-skylab login as a browser sees it (ADR 0060): /login sends it to Keycloak,
  * Keycloak sends it back to /callback, and the callback sends it to the frontend,
- * logged in with the user_token cookie or with ?sso=none / ?sso=error.
+ * logged in with the user_token cookie or with ?sso=none / ?sso=error. /logout ends
+ * the Place session and, for a session opened with e-skylab, the e-skylab one too.
  */
 @RestController
 @RequestMapping("api/auth/eskylab")
@@ -86,6 +88,25 @@ public class EskylabLoginController {
             placeSessions.openEskylabSession(result.user(), result.role(), response);
         }
         return redirect(result.redirect());
+    }
+
+    /**
+     * The logout as a top-level navigation, not a fetch: the Place session ends here (as at
+     * /api/users/logout), and a session opened with e-skylab goes on to Keycloak's end-session
+     * endpoint (RP-initiated logout), so the e-skylab session ends as well and the next visit
+     * does not log the person in again without asking. Keycloak then sends the browser to the
+     * frontend; any other session goes there directly.
+     */
+    @GetMapping("/logout")
+    public ResponseEntity<Result> logout(@RequestParam(required = false) String returnTo,
+                                         HttpServletRequest request,
+                                         HttpServletResponse response) {
+        boolean eskylabSession = placeSessions.source(request) == SessionSource.ESKYLAB;
+        placeSessions.end(request, response);
+        if (!eskylabLoginService.isConfigured()) {
+            return notConfigured();
+        }
+        return redirect(eskylabLoginService.logout(returnTo, eskylabSession));
     }
 
     private static ResponseEntity<Result> redirect(URI location) {
