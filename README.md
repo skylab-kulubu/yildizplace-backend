@@ -86,15 +86,15 @@ Biri eksikse uygulama açılmaz. Bütün liste: [Yapılandırma](#yapılandırma
 
 ### Ayakta mı?
 
-Ayrı bir sağlık ucu (`/health`, actuator) yoktur. CI'ın kullandığı yoklama: `GET /api/pixels/getColors` oturum istemez ve veritabanına dokunur; `200` uygulamanın açıldığını ve Postgres'e ulaştığını gösterir.
+`GET /health` oturum istemez ve veritabanını yoklar: iki saniye içinde yanıt gelirse `200` ve `{"status":"ok"}`, gelmezse (bağlantı havuzu dolu olsa da) `503` ve `{"status":"unavailable"}` döner (`Cache-Control: no-store`; nedeni yazmaz). CI'ın imaj yoklaması ve ters vekil/deploy sağlık denetimi bunu kullanır.
 
 ```sh
-curl -fsS http://localhost:8080/api/pixels/getColors
+curl -fsS http://localhost:8080/health
 ```
 
 ### İlk giriş
 
-- **Mail ile (varsayılan mod `mail`):** `POST /api/users/register` ve gövde `{"schoolMail":"ogrenci@std.yildiz.edu.tr"}`. Giriş bağlantısı Mailpit'te görünür. Bağlantı her zaman `https://place.yildizskylab.com/play?token=…` biçimindedir (adres kodda sabit); yerelde `token` değeri `POST /api/users/login` ucuna form alanı olarak verilir ya da frontend'in yerel sunucusunda `/play?token=…` açılır. `SCHOOL_MAIL_ENABLED=true` (varsayılan) iken yalnız `@std.yildiz.edu.tr` adresleri girer.
+- **Mail ile (varsayılan mod `mail`):** `POST /api/users/register` ve gövde `{"schoolMail":"ogrenci@std.yildiz.edu.tr"}`. Giriş bağlantısı Mailpit'te görünür. Bağlantı `PLACE_FRONTEND_URL` + `/play?token=…` biçimindedir (varsayılan `https://place.yildizskylab.com`); yerelde `token` değeri `POST /api/users/login` ucuna form alanı olarak verilir ya da frontend'in yerel sunucusunda `/play?token=…` açılır. `SCHOOL_MAIL_ENABLED=true` (varsayılan) iken yalnız `@std.yildiz.edu.tr` adresleri girer.
 - **e-skylab ile:** Keycloak'ta `place` istemcisi ve sırrı (`KEYCLOAK_CLIENT_SECRET`) gerekir; yoksa uygulama açılır ama `/api/auth/eskylab/*` `503` döner. Admin ve moderatör yetkisi yalnız buradan gelir (Keycloak client rolleri `place:admin`, `place:moderator`). Ayrıntı: [e-skylab ile giriş](#e-skylab-ile-giriş-bff).
 
 Bütün platformun (Keycloak dahil) birlikte kurulumu: [e-skylab](https://github.com/skylab-kulubu/e-skylab).
@@ -198,6 +198,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 
 | Uç | Erişim | Ne |
 |---|---|---|
+| `GET /health` | herkese açık | Sağlık: veritabanı yoklaması, `200`/`503` ([Ayakta mı?](#ayakta-mı)) |
 | `GET /api/auth/mode` | herkese açık | Giriş modu: `{"mode":"mail","adminLogin":"eskylab"}` |
 | `POST /api/users/register` | herkese açık | Mail girişi: bağlantı iste (`{"schoolMail":"..."}`) |
 | `POST /api/users/login` | herkese açık | Mail girişi: bağlantıyı aç (form alanı `token`) |
@@ -275,7 +276,7 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `KEYCLOAK_ISSUER` | hayır | `https://e.yildizskylab.com/realms/e-skylab` | e-skylab realm'inin issuer'ı; uç noktalar buradaki `.well-known/openid-configuration`'dan okunur |
 | `KEYCLOAK_CLIENT_ID` | hayır | `place` | Keycloak istemcisi |
 | `KEYCLOAK_REDIRECT_URI` | hayır | `https://api.place.yildizskylab.com/api/auth/eskylab/callback` | Bu backend'in dönüş adresi; Keycloak'taki istemcide birebir aynısı kayıtlı olmalı. Production'da açıkça `https://place-api.yildizskylab.com/api/auth/eskylab/callback` (ADR 0090); varsayılan eski ad silinince değişir |
-| `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend |
+| `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend; maildeki giriş bağlantısı da buraya gider (`<frontend>/play?token=...`). Boşsa bağlantı production frontend'ine gider |
 | `PLACE_CORS_ALLOWED_ORIGINS` | hayır | `https://place.yildizskylab.com` | Tarayıcıdan `/api/**`'yi giriş çerezleriyle çağırabilen ve tuval soketini (`/rplace`) açabilen kökenler, virgülle ayrılmış. `dev` profili `http://localhost:3000`'i ekler (aşağıya bakın) |
 | `SERVER_PORT` | hayır | `8080` | HTTP portu |
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
@@ -389,7 +390,9 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 
 | Test | Doğruladığı |
 |---|---|
-| `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği |
+| `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği; bağlantının `PLACE_FRONTEND_URL`'e gittiği |
+| `FrontendTests` | Maildeki bağlantının adresi (ayarlı, sondaki `/`, boşsa production) |
+| `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; veritabanı yoksa, bağlantı geçersizse ya da havuz iki saniyede bağlantı vermezse `503` |
 | `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
 | `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |
 | `WhitelistedMailTests` | Beyaz liste ekleme ucunun kalktığı |
@@ -417,7 +420,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 Tek iş akışı: [`.github/workflows/ghcr.yml`](.github/workflows/ghcr.yml). Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda iki iş koşar.
 
 - **`test`:** JDK 21 (Temurin) ile `mvn -B verify` (Testcontainers, runner'ın Docker'ında). Ayrıca `examples/docker-compose.yml`'nin sözdizimi `docker compose config -q` ile denetlenir.
-- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /api/pixels/getColors` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanına dokunur). Yalnız push'ta, yoklanan imaj GHCR'ye gönderilir.
+- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar). Yalnız push'ta, yoklanan imaj GHCR'ye gönderilir.
 
 ## Dağıtım
 

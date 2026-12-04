@@ -75,6 +75,8 @@ public class SecurityConfig{
 
                                .requestMatchers("/rplace/**").permitAll()
 
+                               .requestMatchers(HttpMethod.GET, "/health").permitAll()
+
                                .anyRequest().authenticated()
 
                )

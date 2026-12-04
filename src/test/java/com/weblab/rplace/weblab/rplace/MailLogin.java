@@ -69,7 +69,8 @@ final class MailLogin {
 		return mockMvc.perform(post("/api/users/login").param("token", token));
 	}
 
-	private static String textOf(Part part) throws Exception {
+	/** The text of a mail, every part of it. */
+	static String textOf(Part part) throws Exception {
 		Object content = part.getContent();
 		if (content instanceof String text) {
 			return text;
