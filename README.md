@@ -115,7 +115,7 @@ YıldızPlace'e buradan erişebilirsiniz: [place.yildizskylab.com](https://place
 
 ## Platformdaki yeri
 
-YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde ("SKY LAB Etkinlik") çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan yalnız kimlik için Keycloak'ı (realm `e-skylab`) kullanır; core, SkyNotify ya da RabbitMQ ile konuşmaz.
+YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan yalnız kimlik için Keycloak'ı (realm `e-skylab`) kullanır; core, SkyNotify ya da RabbitMQ ile konuşmaz.
 
 | Ad | Ne |
 |---|---|
@@ -268,13 +268,13 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `EVENT_ENDED_AT` | hayır | | Bir etkinliğin bitişi: `2025-05-18` (o günün sonu, Türkiye saati) ya da `2025-05-18T22:00:00+03:00`. Verilirse süreler bundan da sayılır (satırın zamanından geç olanı). Tarih olmayan değer loga yazılır; uygulama açılır, dry-run onsuz sayar, `apply` hiçbir şeyi değiştirmez (`config_error`) |
 | `RETENTION_SWEEP_MAX_ROWS` | hayır | `50000` | Fren: bir kural bundan çok satır değiştirecekse o gün reddedilir |
 | `RETENTION_SWEEP_BATCH_SIZE` | hayır | `500` | `apply`'da tek komutun değiştirdiği en çok satır |
-| `KEYCLOAK_CLIENT_SECRET` | e-skylab girişi için (sır) | | Keycloak istemcisi `place`'in sırrı. Dokploy'da yalnız OpenBao referansı: `${{vault.bao-etkinlik.<appName>/KEYCLOAK_CLIENT_SECRET:value}}`. Yoksa uygulama yine açılır, mail girişi çalışır, `/api/auth/eskylab/*` `503` döner |
+| `KEYCLOAK_CLIENT_SECRET` | e-skylab girişi için (sır) | | Keycloak istemcisi `place`'in sırrı. Dokploy'da yalnız OpenBao referansı. Yoksa uygulama yine açılır, mail girişi çalışır, `/api/auth/eskylab/*` `503` döner |
 | `KEYCLOAK_ISSUER` | hayır | `https://e.yildizskylab.com/realms/e-skylab` | e-skylab realm'inin issuer'ı; uç noktalar buradaki `.well-known/openid-configuration`'dan okunur |
 | `KEYCLOAK_CLIENT_ID` | hayır | `place` | Keycloak istemcisi |
 | `KEYCLOAK_REDIRECT_URI` | hayır | `https://api.place.yildizskylab.com/api/auth/eskylab/callback` | Bu backend'in dönüş adresi; Keycloak'taki istemcide birebir aynısı kayıtlı olmalı. Production'da açıkça `https://place-api.yildizskylab.com/api/auth/eskylab/callback` (ADR 0090); varsayılan eski ad silinince değişir |
 | `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend |
 | `PLACE_CORS_ALLOWED_ORIGINS` | hayır | `https://place.yildizskylab.com` | Tarayıcıdan `/api/**`'yi giriş çerezleriyle çağırabilen ve tuval soketini (`/rplace`) açabilen kökenler, virgülle ayrılmış. `dev` profili `http://localhost:3000`'i ekler (aşağıya bakın) |
-| `PLACE_TRUSTED_PROXY_RANGES` | hayır | `10.0.1.0/24` | Önündeki ters vekilin (Traefik, `dokploy-network`) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Boş değer varsayılan demektir; aralık ya da adres olmayan bir değerde uygulama açılmaz |
+| `PLACE_TRUSTED_PROXY_RANGES` | hayır | `application.properties`'te | Önündeki ters vekilin (Traefik) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Boş değer varsayılan demektir; aralık ya da adres olmayan bir değerde uygulama açılmaz |
 | `SERVER_PORT` | hayır | `8080` | HTTP portu |
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
@@ -422,7 +422,7 @@ Tek iş akışı: [`.github/workflows/ghcr.yml`](.github/workflows/ghcr.yml). Yo
 - **`main`'e push:** `ghcr.io/skylab-kulubu/yildizplace-backend:latest` ve `:<sha>`. Canlıya dokunmaz.
 - **`production`'a push:** `:production` ve `:<sha>`; ardından `DOKPLOY_DEPLOY_HOOK` repo sırrı tanımlıysa Dokploy deploy webhook'u çağrılır (tanımlı değilse adım atlanır).
 - Yayın, `main`'den `production`'a tek bir squash PR ile yapılır. Place'in sandbox ortamı yoktur.
-- Uygulama "SKY LAB Etkinlik" Dokploy projesinde çalışır (ADR-0057); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).
+- Uygulama etkinlik uygulamalarının ayrı Dokploy projesinde çalışır (ADR-0057); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).
 
 ## Güvenlik ve kişisel veri ilkeleri
 
