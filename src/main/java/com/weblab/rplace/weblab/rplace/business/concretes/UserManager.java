@@ -7,6 +7,7 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
 import com.weblab.rplace.weblab.rplace.core.security.TokenHashes;
+import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
@@ -40,15 +41,18 @@ public class UserManager implements UserService, UserDetailsService {
 
     private final BanService banService;
 
+    private final Frontend frontend;
+
     @Value("${school.mail.enabled}")
     private Boolean isSchoolMailEnabled;
 
-    public UserManager(EmailService emailService, UserDao userDao, WhitelistedMailService whiteListedMailService,@Lazy UserTokenService userTokenService, @Lazy BanService banService) {
+    public UserManager(EmailService emailService, UserDao userDao, WhitelistedMailService whiteListedMailService,@Lazy UserTokenService userTokenService, @Lazy BanService banService, Frontend frontend) {
         this.emailService = emailService;
         this.userDao = userDao;
         this.whiteListedMailService = whiteListedMailService;
         this.userTokenService = userTokenService;
         this.banService = banService;
+        this.frontend = frontend;
     }
 
     @Override
@@ -89,13 +93,14 @@ public class UserManager implements UserService, UserDetailsService {
         User user = findOrCreateUser(schoolMail);
 
         String token = RandomTokens.generate();
+        String link = frontend.loginLink(token);
 
         String body= "<body style=\"margin:10px;padding:0 20px;font-family:Arial,sans-serif;background-color:#f8f8f8\">\n" +
                 "<div style=\"padding:0 20px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75);background-color:#fff\">\n" +
                 "<h1>SKY LAB YıldızPlace Katılım Bağlantısı</h1>\n" +
                 "<p>Aşağıdaki butona tıklayarak etkinliğimize katılabilir ve topluluğumuzun renkli dünyasına adım atabilirsiniz. Her birinizin katkısı bizim için önemli!</p>\n" +
-                "<a href=\"https://place.yildizskylab.com/play?token="+token+"\" target=_blank style=\"display:inline-block;background-color:#fd4509;color:#fff;text-decoration:none;font-size:16px;margin-bottom:6px;padding:15px 30px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75)\">Katılmak için Tıkla</a>\n" +
-                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\"https://place.yildizskylab.com/play?token="+token+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimse ile paylaşmayınız.<b></b></p>\n" +
+                "<a href=\""+link+"\" target=_blank style=\"display:inline-block;background-color:#fd4509;color:#fff;text-decoration:none;font-size:16px;margin-bottom:6px;padding:15px 30px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75)\">Katılmak için Tıkla</a>\n" +
+                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\""+link+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimse ile paylaşmayınız.<b></b></p>\n" +
                 "</div>\n" +
                 "</body>";
          var mailResult = emailService.sendMail(schoolMail, "YıldızPlace Giriş Bağlantısı", body);

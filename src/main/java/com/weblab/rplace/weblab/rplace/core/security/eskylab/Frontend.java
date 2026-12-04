@@ -8,14 +8,18 @@ import java.net.URI;
 import java.util.Objects;
 
 /**
- * Place's frontend (PLACE_FRONTEND_URL), where every e-skylab login ends. A login
- * may name a path to come back to; anything that is not a plain path on this
- * frontend becomes "/", so the login can never send a browser to another site.
+ * Place's frontend (PLACE_FRONTEND_URL), where every e-skylab login ends and where
+ * the mailed login link points. A login may name a path to come back to; anything
+ * that is not a plain path on this frontend becomes "/", so the login can never send
+ * a browser to another site.
  */
 @Component
 public class Frontend {
 
     private static final int MAX_RETURN_PATH = 1024;
+
+    /** Production's frontend: the mailed link goes here when PLACE_FRONTEND_URL is blank. */
+    static final String DEFAULT_BASE = "https://place.yildizskylab.com";
 
     private final String base;
 
@@ -54,5 +58,10 @@ public class Frontend {
             url.replaceQueryParam("sso", ssoFlag);
         }
         return url.build(true).toUri();
+    }
+
+    /** The mailed login link: /play?token=... on the frontend, production's when none is set. */
+    public String loginLink(String token) {
+        return (isConfigured() ? base : DEFAULT_BASE) + "/play?token=" + token;
     }
 }

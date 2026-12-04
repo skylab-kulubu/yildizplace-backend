@@ -21,6 +21,8 @@ jobs:
           cache: maven
       # Testcontainers starts Postgres 17 on the runner's Docker.
       - run: mvn -B verify
+      - name: Check the quick-start compose file
+        run: POSTGRES_PASSWORD=ci docker compose -f examples/docker-compose.yml config -q
 
   image:
     needs: test
@@ -66,16 +68,16 @@ jobs:
             -e TURNSTILE_SECRET_KEY=ci-probe \
             -e DOMAIN=localhost \
             yildizplace-backend:ci
-          # Public and backed by the database: 200 means the app booted and reached Postgres.
+          # Public health check with a database ping: 200 means the app booted and reached Postgres.
           for _ in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/pixels/getColors || true)
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health || true)
             if [ "$code" = 200 ]; then
-              echo "GET /api/pixels/getColors -> 200"
+              echo "GET /health -> 200"
               exit 0
             fi
             sleep 2
           done
-          echo "GET /api/pixels/getColors never returned 200 (last: $code)"
+          echo "GET /health never returned 200 (last: $code)"
           docker logs app
           exit 1
       - uses: docker/login-action@v3

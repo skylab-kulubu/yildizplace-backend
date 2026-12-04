@@ -85,4 +85,5 @@ public class Messages {
     public static String tokenExpired = "Token süresi doldu!";
     public static String tokenInvalidOrNotMatched = "Token geçersiz veya eşleşmiyor!";
     public static String tooManyRequests = "Çok fazla istek!";
+    public static String otherOrigin = "Bu istek yalnız Place'in kendi sayfasından yapılabilir.";
 }
