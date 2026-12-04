@@ -79,17 +79,20 @@ public class PlaceSessions {
 
     /** Opens a mail session: always ROLE_USER, whatever the authorities table says. */
     public void openMailSession(User user, HttpServletResponse response) {
-        open(user, SessionSource.MAIL, Role.ROLE_USER, response);
+        open(user, SessionSource.MAIL, Role.ROLE_USER, null, response);
     }
 
-    /** Opens an e-skylab session with the role from the person's Place client roles. */
-    public void openEskylabSession(User user, Role role, HttpServletResponse response) {
-        open(user, SessionSource.ESKYLAB, role, response);
+    /**
+     * Opens an e-skylab session with the role from the person's Place client roles. The login's
+     * ID token stays on the session row as its logout hint only (UserToken.idTokenHint).
+     */
+    public void openEskylabSession(User user, Role role, String idTokenHint, HttpServletResponse response) {
+        open(user, SessionSource.ESKYLAB, role, idTokenHint, response);
     }
 
     // A new random value in the user_token cookie. Only an elevated session has an end and the isAdmin
     // cookie; any other login deletes an isAdmin cookie an earlier session may have left.
-    private void open(User user, SessionSource source, Role role, HttpServletResponse response) {
+    private void open(User user, SessionSource source, Role role, String idTokenHint, HttpServletResponse response) {
         boolean elevated = role != Role.ROLE_USER;
         Instant now = clock.instant();
         String sessionToken = RandomTokens.generate();
@@ -101,6 +104,7 @@ public class PlaceSessions {
                 .source(source)
                 .role(elevated ? role : null)
                 .expiresAt(elevated ? now.plus(elevatedSessionTtl) : null)
+                .idTokenHint(idTokenHint)
                 .build());
 
         int maxAge = elevated ? (int) elevatedSessionTtl.toSeconds() : COOKIE_MAX_AGE_SECONDS;
@@ -112,14 +116,10 @@ public class PlaceSessions {
         }
     }
 
-    /**
-     * How the session of this request was opened, or null: no session, or one from before
-     * sources were recorded (a mail login). Ended elevated sessions count too, until end removes them.
-     */
-    public SessionSource source(HttpServletRequest request) {
+    /** The session row of this request, or null. An ended elevated session counts too, until end removes it. */
+    public UserToken session(HttpServletRequest request) {
         String sessionToken = sessionToken(request);
-        UserToken session = sessionToken == null ? null : userTokenService.findSession(sessionToken);
-        return session == null ? null : session.getSource();
+        return sessionToken == null ? null : userTokenService.findSession(sessionToken);
     }
 
     /**

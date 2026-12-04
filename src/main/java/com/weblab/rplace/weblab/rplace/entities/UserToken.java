@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -92,6 +93,15 @@ public class UserToken {
     // Null: the session does not end on the server; its cookie lasts a year.
     @Column(name = "expires_at")
     private Instant expiresAt;
+
+    // e-skylab sessions only: the ID token Keycloak issued at the login, kept for one use alone, as
+    // id_token_hint when the person logs out (RP-initiated logout), so Keycloak ends the e-skylab
+    // session without asking. It goes with the row (logout, end of an elevated session). Access and
+    // refresh tokens are never stored (ADR 0060). Not shown by the API, not logged.
+    @JsonIgnore
+    @ToString.Exclude
+    @Column(name = "id_token_hint", length = 8192)
+    private String idTokenHint;
 
     /** What this session may do: ROLE_USER, and its role if it is an elevated session. */
     public Set<Role> grantedRoles() {

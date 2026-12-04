@@ -31,12 +31,17 @@ public interface EskylabLoginService {
      */
     EskylabLoginResult finish(String state, String code, String error, String browser, String clientIp);
 
+    /** Whether PLACE_FRONTEND_URL is set, so a browser can be sent to the frontend. */
+    boolean hasFrontend();
+
     /**
      * Where the browser goes after its Place session ended, given how that session
-     * was opened: for an e-skylab session Keycloak's end-session endpoint, which ends
-     * the e-skylab session too and then sends the browser to the frontend; for any
-     * other session, or when Keycloak cannot be reached, the frontend directly. The
-     * return path is checked as the login checks it.
+     * was opened: for an e-skylab session Keycloak's end-session endpoint (with the
+     * session's ID token as id_token_hint, when it has one), which ends the e-skylab
+     * session too and then sends the browser to the frontend; for any other session,
+     * when the e-skylab login is not configured or Keycloak cannot be reached, the
+     * frontend directly. The return path is checked as the login checks it. Needs
+     * the frontend (hasFrontend).
      */
-    URI logout(String returnPath, boolean eskylabSession);
+    URI logout(String returnPath, boolean eskylabSession, String idTokenHint);
 }

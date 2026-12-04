@@ -17,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -43,7 +45,8 @@ import java.time.Clock;
 @Component
 public class TokenAuthFilter extends OncePerRequestFilter {
 
-    private static final String ESKYLAB_LOGOUT = "/api/auth/eskylab/logout";
+    /** The e-skylab logout (EskylabLoginController), which ends the request's session itself. */
+    public static final RequestMatcher ESKYLAB_LOGOUT = new AntPathRequestMatcher("/api/auth/eskylab/logout", "POST");
 
     private final UserTokenService userTokenService;
 
@@ -77,7 +80,7 @@ public class TokenAuthFilter extends OncePerRequestFilter {
         String token = PlaceSessions.sessionToken(request);
         // The e-skylab logout needs no login: it ends the session itself, whatever state it is in
         // (ended, banned user), and sends the browser on to Keycloak.
-        UserToken session = token == null || ESKYLAB_LOGOUT.equals(request.getRequestURI())
+        UserToken session = token == null || ESKYLAB_LOGOUT.matches(request)
                 ? null : userTokenService.findSession(token);
 
         if (session != null && session.hasEndedBy(clock.instant())) {
