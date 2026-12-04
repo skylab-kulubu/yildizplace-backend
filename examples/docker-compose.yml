@@ -1,0 +1,56 @@
+# Hızlı başlangıç: GHCR'deki hazır imaj + Postgres 17 + sahte SMTP sunucusu (Mailpit).
+# Derleme gerekmez; imaj herkese açıktır (anonim çekilir).
+#
+#   POSTGRES_PASSWORD=yerel-bir-parola docker compose -f examples/docker-compose.yml up
+#
+# API: http://localhost:8080   Giden mailler: http://localhost:8025
+# Değerler yalnız yerel deneme içindir; production ayarı değildir (README, "Yapılandırma").
+services:
+  place-api:
+    image: ghcr.io/skylab-kulubu/yildizplace-backend:${PLACE_IMAGE_TAG:-production}
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/yildizplace
+      SPRING_DATASOURCE_USERNAME: yildizplace
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+      # Mailpit her kullanıcı adı ve parolayı kabul eder; bunlar yer tutucudur.
+      SPRING_MAIL_HOST: mail
+      SPRING_MAIL_PORT: "1025"
+      SPRING_MAIL_USERNAME: place@localhost
+      SPRING_MAIL_PASSWORD: yerel
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
+      # Cloudflare'in yayımladığı test anahtarı: her Turnstile cevabı geçer. Gerçek anahtar değildir.
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
+      DOMAIN: localhost
+      # Frontend'in yerel geliştirme sunucusu (http://localhost:3000) için CORS.
+      SPRING_PROFILES_ACTIVE: dev
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: yildizplace
+      POSTGRES_USER: yildizplace
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yildizplace -d yildizplace"]
+      interval: 2s
+      retries: 30
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  mail:
+    image: axllent/mailpit:v1.28
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "8025:8025"
+
+volumes:
+  db-data:

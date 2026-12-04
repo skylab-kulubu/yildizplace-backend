@@ -21,6 +21,8 @@ jobs:
           cache: maven
       # Testcontainers starts Postgres 17 on the runner's Docker.
       - run: mvn -B verify
+      - name: Check the quick-start compose file
+        run: POSTGRES_PASSWORD=ci docker compose -f examples/docker-compose.yml config -q
 
   image:
     needs: test

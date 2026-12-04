@@ -1,35 +1,245 @@
-### YıldızPlace
+<div align="center">
+  <a href="https://place.yildizskylab.com">
+    <img src="https://raw.githubusercontent.com/skylab-kulubu/skylab-assets/main/logos/skylab/skylab-colored.svg" alt="SKY LAB Logosu" width="120" />
+  </a>
 
-<div style="display: flex; justify-content: center; align-items: center; gap: 10px; text-align: center;">
-  <img src="https://avatars.githubusercontent.com/u/96308083?s=200&v=4" alt="YıldızPlace Logo" width="200">
-  <img src="https://place.yildizskylab.com/images/loading.gif" alt="YıldızPlace Loading" width="200">
-  <img src="https://iili.io/dcTZdJe.png" alt="WEBLAB Logo" width="200">
+  <h1>YıldızPlace API</h1>
+
+  <p>
+    SKY LAB'in ortak piksel tuvali YıldızPlace'in backend'i:<br />
+    giriş, piksel, canlı tuval soketi, moderasyon ve saklama.
+  </p>
+
+  <p>
+    <a href="https://place.yildizskylab.com"><img src="https://img.shields.io/badge/Canlı-place.yildizskylab.com-003694?style=for-the-badge" alt="Canlı" /></a>
+    <img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 21" />
+    <img src="https://img.shields.io/badge/Spring_Boot-3.3.2-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 3.3.2" />
+    <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
+    <a href="https://github.com/skylab-kulubu/yildizplace-backend/pkgs/container/yildizplace-backend"><img src="https://img.shields.io/badge/GHCR-yildizplace--backend-2496ED?style=flat-square&logo=docker&logoColor=white" alt="GHCR imajı" /></a>
+  </p>
+
+  <p>
+    <img src="https://place.yildizskylab.com/images/loading.gif" alt="YıldızPlace" width="160" />
+    <img src="https://iili.io/dcTZdJe.png" alt="WEBLAB Logosu" width="160" />
+  </p>
 </div>
 
-## YıldızPlace Projesi Hakkında
-YıldızPlace projesi SKY LAB: Yıldız Teknik Ünivresitesi Bilgisayar Bilimleri Kulübü web ekibi olan WEBLAB tarafından geliştirilen bir reddit r/place klonudur. 
-Bu repository projenin backend kodlarını içermektedir, frontend kodları için diğer repositorylere göz atabilirsiniz.
+---
 
-YıldızPlace'e bu link üzerinden erişebilirsiniz:
-[YıldızPlace](https://place.yildizskylab.com)
+## Hızlı başlangıç
+
+Hazır imaj GitHub Container Registry'dedir ve herkese açıktır (giriş yapmadan çekilir):
+
+```sh
+docker pull ghcr.io/skylab-kulubu/yildizplace-backend:production
+```
+
+| Etiket | Anlamı |
+|---|---|
+| `production` | Canlıda çalışan sürüm (`production` dalına her push'ta yeniden yazılır) |
+| `latest` | `main` dalının son hâli; canlıya henüz çıkmamış değişiklikleri de taşıyabilir |
+| `<commit SHA>` | O commit'ten derlenmiş, değişmeyen imaj (40 karakter, ör. `2001daacffe6168e2d01e5e3b27fb4bfe837150c`) |
+
+İmaj `linux/amd64`'tür. Uygulama yalnız Postgres ve bir SMTP sunucusu ister. Bu ikisini (Postgres 17, sahte SMTP olarak Mailpit) ve imajı birlikte açan örnek [`examples/docker-compose.yml`](examples/docker-compose.yml)'dadır:
+
+```sh
+POSTGRES_PASSWORD=yerel-bir-parola docker compose -f examples/docker-compose.yml up
+```
+
+- API: `http://localhost:8080`, giden mailler: `http://localhost:8025` (Mailpit).
+- Başka bir etiket için: `PLACE_IMAGE_TAG=latest`.
+- Şema açılışta Hibernate ile kurulur (`spring.jpa.hibernate.ddl-auto=update`); ayrı bir göç adımı yoktur.
+
+Tek konteynerle, var olan bir Postgres ve SMTP sunucusuna karşı:
+
+```sh
+docker run --rm -p 8080:8080 \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://db.example:5432/yildizplace \
+  -e SPRING_DATASOURCE_USERNAME=yildizplace \
+  -e SPRING_DATASOURCE_PASSWORD \
+  -e SPRING_MAIL_HOST=smtp.example.com \
+  -e SPRING_MAIL_USERNAME=place@example.com \
+  -e SPRING_MAIL_PASSWORD \
+  -e TURNSTILE_SECRET_KEY \
+  -e DOMAIN=example.com \
+  ghcr.io/skylab-kulubu/yildizplace-backend:production
+```
+
+(`-e AD` değeri kabuğun ortamından alır; sır komut satırına yazılmaz.)
+
+### Zorunlu ortam değişkenleri
+
+Biri eksikse uygulama açılmaz. Bütün liste: [Yapılandırma](#yapılandırma-ortam-değişkenleri).
+
+| Değişken | Anlamı | Örnek |
+|---|---|---|
+| `SPRING_DATASOURCE_URL` | Postgres JDBC adresi | `jdbc:postgresql://db:5432/yildizplace` |
+| `SPRING_DATASOURCE_USERNAME` | Veritabanı rolü | `yildizplace` |
+| `SPRING_DATASOURCE_PASSWORD` | Veritabanı parolası (sır) | |
+| `SPRING_MAIL_HOST` | SMTP sunucusu | `mail` |
+| `SPRING_MAIL_USERNAME` | SMTP kullanıcısı; giriş mailleri bu adresten gider | `place@localhost` |
+| `SPRING_MAIL_PASSWORD` | SMTP parolası (sır) | |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile gizli anahtarı (sır). Yerelde Cloudflare'in test anahtarı kullanılabilir | `1x0000000000000000000000000000000AA` |
+| `DOMAIN` | Giriş çerezlerinin `Domain`'i | `localhost` |
+
+### Ayakta mı?
+
+Ayrı bir sağlık ucu (`/health`, actuator) yoktur. CI'ın kullandığı yoklama: `GET /api/pixels/getColors` oturum istemez ve veritabanına dokunur; `200` uygulamanın açıldığını ve Postgres'e ulaştığını gösterir.
+
+```sh
+curl -fsS http://localhost:8080/api/pixels/getColors
+```
+
+### İlk giriş
+
+- **Mail ile (varsayılan mod `mail`):** `POST /api/users/register` ve gövde `{"schoolMail":"ogrenci@std.yildiz.edu.tr"}`. Giriş bağlantısı Mailpit'te görünür. Bağlantı her zaman `https://place.yildizskylab.com/play?token=…` biçimindedir (adres kodda sabit); yerelde `token` değeri `POST /api/users/login` ucuna form alanı olarak verilir ya da frontend'in yerel sunucusunda `/play?token=…` açılır. `SCHOOL_MAIL_ENABLED=true` (varsayılan) iken yalnız `@std.yildiz.edu.tr` adresleri girer.
+- **e-skylab ile:** Keycloak'ta `place` istemcisi ve sırrı (`KEYCLOAK_CLIENT_SECRET`) gerekir; yoksa uygulama açılır ama `/api/auth/eskylab/*` `503` döner. Admin ve moderatör yetkisi yalnız buradan gelir (Keycloak client rolleri `place:admin`, `place:moderator`). Ayrıntı: [e-skylab ile giriş](#e-skylab-ile-giriş-bff).
+
+Bütün platformun (Keycloak dahil) birlikte kurulumu: [e-skylab](https://github.com/skylab-kulubu/e-skylab).
+
+## YıldızPlace hakkında
+
+YıldızPlace, SKY LAB: Yıldız Teknik Üniversitesi Bilgisayar Bilimleri Kulübü'nün web ekibi WEBLAB tarafından geliştirilen bir Reddit r/place klonudur: öğrenciler ortak bir tuvale belli aralıklarla birer piksel koyar, tuval herkese canlı yansır. Bu depo projenin backend kodlarını içerir.
+
+YıldızPlace'e buradan erişebilirsiniz: [place.yildizskylab.com](https://place.yildizskylab.com)
 
 ## Proje geliştiricileri
 
-[Yusuf Açmacı Github](https://github.com/yustyy)
+[Yusuf Açmacı GitHub](https://github.com/yustyy)
 
-[Yusuf Açmacı Linkedin](https://www.linkedin.com/in/yusuf-acmaci)
+[Yusuf Açmacı LinkedIn](https://www.linkedin.com/in/yusuf-acmaci)
 
-[Egehan Avcu Github](https://github.com/egehanavcu)
+[Egehan Avcu GitHub](https://github.com/egehanavcu)
 
-[Egehan Avcu Linkedin](https://www.linkedin.com/in/egehanavcu/)
+[Egehan Avcu LinkedIn](https://www.linkedin.com/in/egehanavcu/)
 
-## Proje Kurulumu
+## Platformdaki yeri
+
+YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan yalnız kimlik için Keycloak'ı (realm `e-skylab`) kullanır; core, SkyNotify ya da RabbitMQ ile konuşmaz.
+
+| Ad | Ne |
+|---|---|
+| `place.yildizskylab.com` | Frontend (Next.js). Org içindeki [`yildizplace-frontend`](https://github.com/skylab-kulubu/yildizplace-frontend) şablon; çalışan arayüz şu an [`egehanavcu/rplace-frontend`](https://github.com/egehanavcu/rplace-frontend)'te |
+| `place-api.yildizskylab.com` | Bu backend ([ADR-0090](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0090-product-hostnames-are-english-proper-names-stay-old-names-are-deleted.md)). Eski adı `api.place.yildizskylab.com` taşıma dönemi boyunca durur |
+| `e.yildizskylab.com` | Keycloak, realm `e-skylab`; Place'in istemcisi `place` |
+
+```mermaid
+flowchart LR
+  B[Tarayıcı] -->|sayfa| FE[place.yildizskylab.com<br/>frontend]
+  B -->|"/api/** (user_token çerezi)<br/>/rplace (SockJS + STOMP)"| API[place-api.yildizskylab.com<br/>bu depo]
+  API -->|OIDC code + PKCE| KC[e.yildizskylab.com<br/>Keycloak, realm e-skylab]
+  API --> PG[(PostgreSQL 17)]
+  API -->|SMTP| MAIL[Mail sunucusu]
+  API -->|siteverify| TS[Cloudflare Turnstile]
+```
+
+Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skylab-kulubu/e-skylab) ([mimari](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/architecture.md), [depolar](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/repositories.md)).
+
+## Teknoloji
+
+| Katman | Seçim |
+|---|---|
+| Dil | Java (kaynak seviyesi 17; imaj ve CI JDK 21, `eclipse-temurin:21-jre-alpine`) |
+| Çatı | Spring Boot 3.3.2 (Web, WebSocket, Data JPA, Security, Validation, Mail) |
+| Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Hibernate `ddl-auto=update` ile |
+| Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
+| OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.38.2 |
+| Hız sınırı | Bucket4j 8.7.0 |
+| Bot koruması | Cloudflare Turnstile |
+| Derleme | Maven (`mvnw` dahil), çok aşamalı Dockerfile (`maven:3.9.6-eclipse-temurin-21`) |
+| Test | JUnit 5, Testcontainers 1.21.4 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.8 |
+
+## Mimari
+
+Katmanlı Spring yapısı (`com.weblab.rplace.weblab.rplace`):
+
+```
+src/main/java/com/weblab/rplace/weblab/rplace/
+├── webAPI/
+│   ├── controllers/        # HTTP uçları (/api/**)
+│   └── webSocket/          # Tuval soketi /rplace (STOMP, yalnız sunucu yayını)
+├── business/
+│   ├── abstracts/          # Servis arayüzleri
+│   ├── concretes/          # İş kuralları (piksel, giriş, yasak, whitelist, denetim kaydı)
+│   └── constants/          # Kullanıcıya dönen mesajlar
+├── dataAccess/abstracts/   # Spring Data JPA depoları
+├── entities/               # JPA varlıkları ve dtos/
+└── core/
+    ├── configs/            # Güvenlik, CORS, giriş modu, bakım zamanlaması, saat
+    ├── security/           # Oturum filtresi, çerezler, istemci adresi, e-skylab (OIDC) istemcisi
+    ├── retention/          # Günlük imha işi (ADR-0062)
+    └── utilities/          # Mail (SMTP), Turnstile, hız sınırı, Result tipleri
+src/main/resources/
+├── application.properties      # Sır olmayan varsayılanlar
+└── application-dev.properties  # dev profili: localhost:3000 CORS
+```
+
+- Bağımlılık yönü: `webAPI` → `business` → `dataAccess` → `entities`; `core` her katmana yardımcıdır.
+- Her uç `Result` / `DataResult` döner: `{"success": true|false, "message": "...", "data": ...}`. İş kuralı hataları çoğunlukla `200` ve `success:false` ile gelir; kimlik ve yetki hataları `401`/`403`.
+- Oturum çerezle taşınır (`user_token`); `TokenAuthFilter` her istekte oturumu, yasakları ve yetkili oturumun süresini denetler.
+
+## Ana kavramlar
+
+- **Place hesabı:** okul adresiyle (`users.school_mail`) tanınır. Mail ile gelen de e-skylab ile gelen de aynı hesaba düşer; e-skylab'dan gelen adres yalnız `school_email` claim'inden okunur (School e-mail, [ADR-0060](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0060-place-login-mode-is-configurable-and-roles-come-from-keycloak.md)). Kulüp üyesi (Member) olmak gerekmez.
+- **Oturum:** `user_tokens` satırı; tarayıcıda yalnız `user_token` çerezi. Kaynağı `MAIL` ya da `ESKYLAB`.
+- **Yetkili oturum:** Keycloak'tan `place:admin` ya da `place:moderator` client rolüyle açılan, `PLACE_ELEVATED_SESSION_TTL` sonra biten e-skylab oturumu.
+- **Piksel:** tuvaldeki (`pixels`, varsayılan 400×400) bir hücre; her koyuş `pixel_logs`'a yazılır.
+- **Yasak:** kullanıcı (`banned_users`) ya da adres (`banned_ips`) yasağı; her değişiklik `moderation_audit_log`'a yazılır.
+- **Whitelist:** `whitelisted_mails`; silinmez, iptal edilir ve geri yüklenir ([ADR-0042](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0042-durable-domain-records-are-archived-not-deleted.md)).
+- **Periyodik imha koşusu (Periodic destruction run):** günlük imha işi ve kişisiz makbuzu ([ADR-0062](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0062-retention-periods-and-periodic-destruction.md)).
+
+## API
+
+Bütün uçlar `/api/` altındadır (platformun `/v1` düzenine geçmedi); servis hesabıyla çağrılan bir uç ve OpenAPI dosyası yoktur. Platformun ortak API belge sayfası (Scalar, `api.yildizskylab.com` kökünde) hazırlanıyor; Place bu sayfaya henüz girmedi.
+
+Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" her oturumdur; "mod" `ROLE_MODERATOR` ya da `ROLE_ADMIN` ister.
+
+| Uç | Erişim | Ne |
+|---|---|---|
+| `GET /api/auth/mode` | herkese açık | Giriş modu: `{"mode":"mail","adminLogin":"eskylab"}` |
+| `POST /api/users/register` | herkese açık | Mail girişi: bağlantı iste (`{"schoolMail":"..."}`) |
+| `POST /api/users/login` | herkese açık | Mail girişi: bağlantıyı aç (form alanı `token`) |
+| `GET /api/users/logout` | herkese açık | Yalnız Place oturumunu kapatır |
+| `GET /api/auth/eskylab/login` | herkese açık | Keycloak'a yönlendirir (`prompt=none`, `returnTo`) |
+| `GET /api/auth/eskylab/callback` | herkese açık | Keycloak dönüşü |
+| `POST /api/auth/eskylab/logout` | izinli köken | Place ve e-skylab oturumunu kapatır |
+| `GET /api/pixels/getColors` | herkese açık | İzinli renkler |
+| `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıktaki pikseller |
+| `GET /api/pixels/getUnixTime` | herkese açık | Sunucu saati |
+| `POST /api/userTokens/extendToken` | kullanıcı | Turnstile doğrulamasıyla 90 saniyelik piksel penceresi açar |
+| `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir; yetkili oturum beklemez) |
+| `POST /api/pixels/addPixel`, `fill`, `bringBackPixels` | mod | Doğrudan piksel, alan doldurma, geri getirme |
+| `GET /api/pixels/getBoard`, `getByXAndY` | mod | Tuval ve tek piksel |
+| `GET /api/pixelLogs/**` | mod | Piksel kayıtları (piksel, adres, okul adresi, koordinat, tarih aralığına göre) |
+| `GET /api/userTokens/getAll`, `getUserToken` | mod | Oturum kayıtları (özet ve Turnstile cevabı gösterilmez) |
+| `/api/bans/**` | mod | Yasaklar ve denetim kaydı ([Yasaklar](#yasaklar)) |
+| `/api/whitelistedMails/**` | mod | Whitelist yaşam döngüsü ([Whitelist](#whitelist)) |
+
+## Olaylar
+
+RabbitMQ ya da başka bir mesaj kuyruğu yoktur. Tek olay kanalı tuval soketidir:
+
+- Uç: `/rplace` (SockJS üzerinden STOMP), yalnız izinli kökenlerden.
+- Sunucu yayınları: `/topic/pixels` (kabul edilen her piksel) ve `/topic/fill` (doldurma ve geri getirme). İstemci yalnız abone olur; gönderdiği her `SEND` reddedilir (aşağıda "Oturum değerleri ve çerezler").
+
+## Yerel geliştirme
 
 ### Gereksinimler
+
 - JDK 17 ya da üstü (imaj ve CI JDK 21 kullanır)
-- Maven
-- PostgreSQL (canlıda 17)
+- Maven (ya da depodaki `./mvnw`)
+- PostgreSQL 17
 - Docker (testler Testcontainers ile gerçek bir Postgres açar; yerel çalıştırma için de kullanılır)
+
+### Kaynaktan çalıştırma (Docker Compose)
+
+```sh
+docker compose up --build
+```
+
+Kökteki `docker-compose.yml` imajı kaynaktan derler; Postgres 17, sahte bir SMTP sunucusu (Mailpit) ve uygulama açılır. API `http://localhost:8080`, giden mailler `http://localhost:8025` adresinde görünür. Compose dosyasındaki değerler yalnız yerel geliştirme içindir. Hazır imajla çalıştırmak için: [Hızlı başlangıç](#hızlı-başlangıç).
+
+Frontend'in yerel sunucusu (`http://localhost:3000`) için `SPRING_PROFILES_ACTIVE=dev` verin (CORS ve tuval soketi).
 
 ### Yapılandırma: ortam değişkenleri
 
@@ -58,27 +268,28 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `EVENT_ENDED_AT` | hayır | | Bir etkinliğin bitişi: `2025-05-18` (o günün sonu, Türkiye saati) ya da `2025-05-18T22:00:00+03:00`. Verilirse süreler bundan da sayılır (satırın zamanından geç olanı). Tarih olmayan değer loga yazılır; uygulama açılır, dry-run onsuz sayar, `apply` hiçbir şeyi değiştirmez (`config_error`) |
 | `RETENTION_SWEEP_MAX_ROWS` | hayır | `50000` | Fren: bir kural bundan çok satır değiştirecekse o gün reddedilir |
 | `RETENTION_SWEEP_BATCH_SIZE` | hayır | `500` | `apply`'da tek komutun değiştirdiği en çok satır |
-| `KEYCLOAK_CLIENT_SECRET` | e-skylab girişi için (sır) | | Keycloak istemcisi `place`'in sırrı. Dokploy'da yalnız OpenBao referansı: `${{vault.bao-etkinlik.<appName>/KEYCLOAK_CLIENT_SECRET:value}}`. Yoksa uygulama yine açılır, mail girişi çalışır, `/api/auth/eskylab/*` `503` döner |
+| `KEYCLOAK_CLIENT_SECRET` | e-skylab girişi için (sır) | | Keycloak istemcisi `place`'in sırrı. Dokploy'da yalnız OpenBao referansı. Yoksa uygulama yine açılır, mail girişi çalışır, `/api/auth/eskylab/*` `503` döner |
 | `KEYCLOAK_ISSUER` | hayır | `https://e.yildizskylab.com/realms/e-skylab` | e-skylab realm'inin issuer'ı; uç noktalar buradaki `.well-known/openid-configuration`'dan okunur |
 | `KEYCLOAK_CLIENT_ID` | hayır | `place` | Keycloak istemcisi |
 | `KEYCLOAK_REDIRECT_URI` | hayır | `https://api.place.yildizskylab.com/api/auth/eskylab/callback` | Bu backend'in dönüş adresi; Keycloak'taki istemcide birebir aynısı kayıtlı olmalı. Production'da açıkça `https://place-api.yildizskylab.com/api/auth/eskylab/callback` (ADR 0090); varsayılan eski ad silinince değişir |
 | `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend |
 | `PLACE_CORS_ALLOWED_ORIGINS` | hayır | `https://place.yildizskylab.com` | Tarayıcıdan `/api/**`'yi giriş çerezleriyle çağırabilen ve tuval soketini (`/rplace`) açabilen kökenler, virgülle ayrılmış. `dev` profili `http://localhost:3000`'i ekler (aşağıya bakın) |
-| `PLACE_TRUSTED_PROXY_RANGES` | hayır | `10.0.1.0/24` | Önündeki ters vekilin (Traefik, `dokploy-network`) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Boş değer varsayılan demektir; aralık ya da adres olmayan bir değerde uygulama açılmaz |
+| `PLACE_TRUSTED_PROXY_RANGES` | hayır | `application.properties`'te | Önündeki ters vekilin (Traefik) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Boş değer varsayılan demektir; aralık ya da adres olmayan bir değerde uygulama açılmaz |
 | `SERVER_PORT` | hayır | `8080` | HTTP portu |
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
 | `SCHOOL_MAIL_ENABLED` | hayır | `true` | Yalnız `@std.yildiz.edu.tr` adresleri giriş yapıp piksel koyabilir |
 | `FINAL_PIXEL_ENABLED` | hayır | `false` | Final piksellerini açar |
+| `SPRING_PROFILES_ACTIVE` | hayır | | `dev`: `http://localhost:3000` kökenini ekler (`application-dev.properties`). Production'da verilmez |
 
 ### Giriş
 
 Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir (ADR 0060): `mail` (varsayılan; okul mailine gelen bağlantı), `eskylab` ya da `both`. Değiştirmek için değişkeni değiştirip uygulamayı yeniden başlatmak yeter. e-skylab ile giriş her modda açıktır: admin ve moderatörler her modda onunla girer.
 
 - `GET /api/auth/mode` (herkese açık) modu söyler: `{"mode":"mail","adminLogin":"eskylab"}`. `adminLogin` her modda `eskylab`'dır: admin ve moderatörler e-skylab ile girer. Frontend giriş sayfasını buna göre gösterir.
-- Bağlantı isteme `POST /api/users/register` ve JSON gövde `{"schoolMail":"..."}`; bağlantıyı açma `POST /api/users/login` ve form alanı `token` (`application/x-www-form-urlencoded`). Adres ya da bağlantı sorgu dizesinde (`?schoolMail=`, `?token=`) erişim loglarında, tarayıcı geçmişinde ve `Referer`'da kalır. Canlı frontend hâlâ `GET ...?schoolMail=` ve `GET ...?token=` kullandığı için bu biçim bir sürüm daha çalışır: cevapta `Deprecation: true` başlığı olur ve uygulama logu yalnız sayıyı yazar (adres ya da bağlantı yazılmaz). Frontend gövdeye geçince (bilet 07) GET kaldırılır.
+- Bağlantı isteme `POST /api/users/register` ve JSON gövde `{"schoolMail":"..."}`; bağlantıyı açma `POST /api/users/login` ve form alanı `token` (`application/x-www-form-urlencoded`). Adres ya da bağlantı sorgu dizesinde (`?schoolMail=`, `?token=`) erişim loglarında, tarayıcı geçmişinde ve `Referer`'da kalır. Canlı frontend hâlâ `GET ...?schoolMail=` ve `GET ...?token=` kullandığı için bu biçim bir sürüm daha çalışır: cevapta `Deprecation: true` başlığı olur ve uygulama logu yalnız sayıyı yazar (adres ya da bağlantı yazılmaz). Frontend gövdeye geçince GET kaldırılır.
 - `eskylab` modunda mail uçları (`POST /api/users/register`, `POST /api/users/login`) `403` ve `{"success":false,"message":"..."}` döner.
-- Mailden gelen bağlantı (`/play?token=...`) `PLACE_LOGIN_LINK_TTL` kadar geçerlidir. `POST /api/users/login` her başarılı açılışta `user_token` çerezine yeni, rastgele bir oturum değeri yazar; bağlantının kendi değeri hiçbir zaman oturum olmaz. `PLACE_LOGIN_LINK_SINGLE_USE=false` (varsayılan) iken bağlantı süresi dolana kadar yeniden giriş yapar, çünkü Outlook'un bağlantı tarayıcısı bağlantıyı öğrenciden önce açabilir; frontend girişi açık bir tıklamaya bağladığında (bilet 07) `true` yapılır ve bağlantı yalnız bir kez giriş yapar. Süresi dolmuş ya da bilinmeyen bir bağlantı (tek kullanımlık kipte kullanılmış olan da) `{"success":false,...}` döner. Bir adrese saatte en çok 5 bağlantı gider; oturumlar bu sayıya girmez.
+- Mailden gelen bağlantı (`/play?token=...`) `PLACE_LOGIN_LINK_TTL` kadar geçerlidir. `POST /api/users/login` her başarılı açılışta `user_token` çerezine yeni, rastgele bir oturum değeri yazar; bağlantının kendi değeri hiçbir zaman oturum olmaz. `PLACE_LOGIN_LINK_SINGLE_USE=false` (varsayılan) iken bağlantı süresi dolana kadar yeniden giriş yapar, çünkü Outlook'un bağlantı tarayıcısı bağlantıyı öğrenciden önce açabilir; frontend girişi açık bir tıklamaya bağladığında `true` yapılır ve bağlantı yalnız bir kez giriş yapar. Süresi dolmuş ya da bilinmeyen bir bağlantı (tek kullanımlık kipte kullanılmış olan da) `{"success":false,...}` döner. Bir adrese saatte en çok 5 bağlantı gider; oturumlar bu sayıya girmez.
 - `GET /api/users/logout` (fetch) yalnız Place oturumunu kapatır: oturum kaydı silinir, `user_token` ve `isAdmin` çerezleri silinir. Keycloak'a istek gitmez; e-skylab oturumu açık kalır. e-skylab oturumunu da kapatan çıkış `POST /api/auth/eskylab/logout`'tur (aşağıya bakın).
 
 #### Oturum değerleri ve çerezler
@@ -100,12 +311,12 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir (ADR 0060): `mail` (varsayılan;
 - Yasaklı kullanıcı ve yasaklı adres (yukarıdaki istemci adresi) her kapıda durur: bağlantı isteme (`register`), bağlantıyı açma (`login`; yasaktan önce gönderilmiş bağlantı da), e-skylab girişi (frontend'e `?sso=banned`) ve oturumla gelen her istek.
 - Oturumla gelen istekte: yasaklı kullanıcının oturumu biter (kayıt ve çerezler silinir); yasaklı adresten kullanılan oturum bu istekte sayılmaz ama silinmez. Oturum isteyen uçlar `403` ve `{"success":false,"message":"Bu kullanıcı yasaklı!"}` (ya da IP mesajı) döner; herkese açık uçlar çalışır.
 - Adres yasağı yetkili oturumu ve Place rolü olan e-skylab girişini durdurmaz: ortak bir ağda (kampüs) bir moderatör yasağı kaldıracak uca giremez hâle gelmesin. Kişi kendini yasaklayamaz.
-- Moderatör ve admin uçları (`/api/bans/**`): `POST banUser?schoolMail=&reason=`, `POST banIp?ip=&reason=`, `POST unbanUser?schoolMail=[&reason=]`, `POST unbanIp?ip=[&reason=]`, `GET getBannedUsers`, `GET getBannedIps`, `GET getAuditLog`.
+- Moderatör ve admin uçları (`/api/bans/**`): `POST banUser?schoolMail=&reason=`, `POST banIp?ip=&reason=`, `POST unbanUser?schoolMail=[&reason=]`, `POST unbanIp?ip=[&reason=]`, `GET getBannedUsers`, `GET getBannedIps`, `GET getAuditLog`, `GET isUserBanned`, `GET isIpBanned`.
 - Her yasaklama, yasak kaldırma ve whitelist değişikliği `moderation_audit_log`'a yazılır (eylem, hedef, gerekçe, yapanın Place kullanıcı kimliği ve oturum rolü, zaman) ve hiç değişmez; yasak kaldırılınca `banned_users`/`banned_ips` satırı silinir, geçmişi bu kayıt tutar. Uygulama logunda yalnız eylem ve yapan görünür, hedef (adres, e-posta) görünmez.
 
 #### Whitelist
 
-`whitelisted_mails` kayıtları silinmez, iptal edilir ve geri yüklenir (ADR 0042): `revoked_at` ve `revoked_by_id` iptalin zamanını ve yapanını tutar; iptal edilmiş kayıt hemen sayılmaz olur. Ekleme ucu yoktur (bilet 01) ve bugün hiçbir giriş listeyi okumaz. Moderatör ve admin uçları: `GET /api/whitelistedMails?lifecycle=current|revoked|all` (varsayılan `current`), `POST /api/whitelistedMails/{id}/revoke`, `POST /api/whitelistedMails/{id}/restore` (ikisi de tekrarlanınca değişiklik yapmaz; aynı adresle etkin başka bir kayıt varken geri yükleme `409`, bilinmeyen kayıt `404`).
+`whitelisted_mails` kayıtları silinmez, iptal edilir ve geri yüklenir (ADR 0042): `revoked_at` ve `revoked_by_id` iptalin zamanını ve yapanını tutar; iptal edilmiş kayıt hemen sayılmaz olur. Ekleme ucu yoktur ve bugün hiçbir giriş listeyi okumaz. Moderatör ve admin uçları: `GET /api/whitelistedMails?lifecycle=current|revoked|all` (varsayılan `current`), `POST /api/whitelistedMails/{id}/revoke`, `POST /api/whitelistedMails/{id}/restore` (ikisi de tekrarlanınca değişiklik yapmaz; aynı adresle etkin başka bir kayıt varken geri yükleme `409`, bilinmeyen kayıt `404`).
 
 #### Bakım
 
@@ -144,21 +355,21 @@ Tuval (`pixels`, `final_pixels`) ve piksel kayıtlarının kişisel olmayan alan
 
 #### Yetkiler (admin, moderatör)
 
-Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client rollerinden, yalnız e-skylab ile açılan oturumda gelir (ADR 0060). Roller yönetim panelinden kişiye ya da gruba verilir; Place'in `authorities` tablosu artık hiçbir yetki vermez (tablo, rollerin Keycloak'a taşınması için duruyor) ve moderatör ekle/çıkar uçları (`/api/users/addModerator`, `/api/users/removeModerator`) kaldırıldı.
+Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client rollerinden, yalnız e-skylab ile açılan oturumda gelir (ADR 0060). Roller yönetim panelinden verilir; platformun rol grupları `/ROLLER/PLACE-ADMIN` ve `/ROLLER/PLACE-MODERATOR`'dür ([e-skylab-keycloak](https://github.com/skylab-kulubu/e-skylab-keycloak)). Place'in `authorities` tablosu artık hiçbir yetki vermez (tablo, rollerin Keycloak'a taşınması için duruyor) ve moderatör ekle/çıkar uçları (`/api/users/addModerator`, `/api/users/removeModerator`) kaldırıldı.
 
 - e-skylab girişinde ID token'daki `resource_access.<KEYCLOAK_CLIENT_ID>.roles` (varsayılan `resource_access.place.roles`) okunur: `place:admin` → `ROLE_ADMIN`, `place:moderator` → `ROLE_MODERATOR`; ikisi birden varsa `ROLE_ADMIN` (admin, moderatörün girebildiği her uca girer). Başka istemcilerin rolleri ve realm rolleri sayılmaz.
 - Rol oturum kaydına yazılır (`user_tokens.role`) ve yetki yalnız oradan okunur. Böyle bir oturum *yetkili oturumdur*: `PLACE_ELEVATED_SESSION_TTL` (varsayılan 8 saat) sonra biter (`user_tokens.expires_at`). Süresi geçmiş oturumla gelen her istek `401` ve `{"success":false,...}` alır; oturum kaydı silinir, `user_token` ve `isAdmin` çerezleri silinir. Oturum normal kullanıcıya düşürülmez: frontend yeniden (sessizce) giriş yapar ve roller Keycloak'tan yeniden okunur; Keycloak'ta geri alınan bir rol en geç bu sürede düşer.
 - Yetkili oturumun `user_token` ve `isAdmin=true` çerezleri oturumla aynı ömürdedir (varsayılan 8 saat).
-- Diğer her oturum `ROLE_USER`'dır ve bugünkü gibi uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), bu sürümden önce açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
-- Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin atlanması oturumun rolüne bakar.
+- Diğer her oturum `ROLE_USER`'dır ve uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), yetkili oturumlardan önceki sürümlerde açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
+- Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin (3 saniye) atlanması oturumun rolüne bakar.
 
 #### e-skylab ile giriş (BFF)
 
-Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authorization Code + PKCE (S256) akışını kendisi yürütür. Erişim ve yenileme token'ı saklanmaz ve tarayıcıya gitmez; tarayıcıda yalnız Place'in `user_token` çerezi durur (ADR 0058'in yönü). Girişteki ID token yalnız çıkış ipucu olarak oturum satırında (`user_tokens.id_token_hint`) durur, satırla birlikte silinir (çıkış, yetkili oturumun bitişi), API'de görünmez ve loga yazılmaz; çıkışta `id_token_hint` olarak Keycloak'a gider.
+Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authorization Code + PKCE (S256) akışını kendisi yürütür. Erişim ve yenileme token'ı saklanmaz ve tarayıcıya gitmez; tarayıcıda yalnız Place'in `user_token` çerezi durur ([ADR-0058](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0058-admin-panel-keeps-tokens-on-its-server.md)'in yönü). Girişteki ID token yalnız çıkış ipucu olarak oturum satırında (`user_tokens.id_token_hint`) durur, satırla birlikte silinir (çıkış, yetkili oturumun bitişi), API'de görünmez ve loga yazılmaz; çıkışta `id_token_hint` olarak Keycloak'a gider. İstemci, `school_email` ve rol eşleyicileri e-skylab-keycloak'taki `config/create-place-client.sh` ile kurulur.
 
 - `GET /api/auth/eskylab/login` tarayıcıyı Keycloak'a yönlendirir. İsteğe bağlı parametreler: `prompt=none` (sessiz giriş: Keycloak ekran göstermez) ve `returnTo` (girişten sonra dönülecek frontend yolu, ör. `/admin`; `/` ile başlamayan, başka bir siteye giden ya da bozuk bir değer `/` olur). Giriş, `KEYCLOAK_REDIRECT_URI`'deki adda başlamalı (production: `https://place-api.yildizskylab.com/api/auth/eskylab/login`): tarayıcıyı girişe bağlayan `__Host-` çerezi yalnız o ada gider.
   - `state`, `nonce` ve PKCE doğrulayıcısı sunucuda, `eskylab_login_attempts` tablosunda 10 dakika tutulur ve bir kez kullanılır. Giriş, başlatan tarayıcıya `__Host-place_eskylab` çereziyle (HttpOnly, Secure, SameSite=Lax, 10 dakika) bağlanır; başka bir tarayıcıda biten giriş reddedilir (login CSRF).
-- `GET /api/auth/eskylab/callback` (Keycloak'ın döndüğü adres): kodu istemci sırrı ve PKCE doğrulayıcısıyla takas eder, ID token'ı doğrular (Keycloak'ın anahtarlarıyla imza, issuer, `aud` içinde `place`, nonce, `exp`, `iat`). Hesap yalnız `school_email` claim'inden bulunur (küçük harfe çevrilir; `SCHOOL_MAIL_ENABLED` açıkken okul adresi olmalı); hesap yoksa açılır; yasaklı kullanıcı ve (Place rolü yoksa) yasaklı adres giremez, frontend'e `?sso=banned` ile döner. Mail girişindeki oturumun aynısı açılır (`user_token`, aynı öznitelikler; Place rolü varsa yetkili oturum, aşağıya bakın) ve tarayıcı frontend'e (`returnTo` ya da `/`) döner.
+- `GET /api/auth/eskylab/callback` (Keycloak'ın döndüğü adres): kodu istemci sırrı ve PKCE doğrulayıcısıyla takas eder, ID token'ı doğrular (Keycloak'ın anahtarlarıyla imza, issuer, `aud` içinde `place`, nonce, `exp`, `iat`). Hesap yalnız `school_email` claim'inden bulunur (küçük harfe çevrilir; `SCHOOL_MAIL_ENABLED` açıkken okul adresi olmalı); hesap yoksa açılır; yasaklı kullanıcı ve (Place rolü yoksa) yasaklı adres giremez, frontend'e `?sso=banned` ile döner. Mail girişindeki oturumun aynısı açılır (`user_token`, aynı öznitelikler; Place rolü varsa yetkili oturum, yukarıya bakın) ve tarayıcı frontend'e (`returnTo` ya da `/`) döner.
   - Sessiz girişte e-skylab oturumu yoksa (`login_required` ve benzerleri) tarayıcı girişsiz olarak `…?sso=none` ile frontend'e döner; backend Keycloak'a tekrar yönlendirmez, döngü olmaz.
   - `school_email` claim'i yoksa (ya da boşsa) veya adres okul alan adı dışındaysa tarayıcı `…?sso=no_school_email` ile frontend'e döner; frontend kişiye Hesap Merkezi'nde YTÜ hesabını bağlamasını söyler. Adres loga yazılmaz.
   - Başka her hata `…?sso=error` ile frontend'e döner; ayrıntı loga yazılır (token, kod ya da sır loga yazılmaz).
@@ -166,28 +377,76 @@ Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authoriz
 - e-skylab ayarları eksikse (en azından `KEYCLOAK_CLIENT_SECRET` yoksa) giriş uçları (`login`, `callback`) `503` ve `{"success":false,"message":"..."}` döner (çıkış ucu Place oturumunu kapatıp frontend'e yönlendirir); açılışta eksik değişkenler loga yazılır. Mail girişi bundan etkilenmez.
 - Oturum kaydının kaynağı `user_tokens.source` sütununda durur (`MAIL` ya da `ESKYLAB`; boşsa bu sütundan önceki bir mail oturumudur). Yetkili oturumun rolü `user_tokens.role`'de, bitişi `user_tokens.expires_at`'te durur; ikisi de başka her oturumda boştur.
 
-### Yerel çalıştırma (Docker Compose)
-
-```sh
-docker compose up --build
-```
-
-Postgres 17, sahte bir SMTP sunucusu (Mailpit) ve uygulama açılır. API `http://localhost:8080`, giden mailler `http://localhost:8025` adresinde görünür. Compose dosyasındaki değerler yalnız yerel geliştirme içindir.
-
-### Testler
+## Testler
 
 ```sh
 mvn test
 ```
 
-Docker çalışıyor olmalı: testler Testcontainers ile bir Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. `LoginCodeMailTests` giriş mailinin doğru adrese gittiğini, `LoginModeTests` ve `BothLoginModeTests` modları, `LoginLinkTests` (tek kullanımlık kip), `ReusableLoginLinkTests` (varsayılan kip) ve `ExpiredLoginLinkTests` bağlantının kurallarını ve eski oturumların çalışmaya devam ettiğini, `WhitelistedMailTests` beyaz liste ekleme ucunun kalktığını doğrular. `EskylabLoginTests` e-skylab girişini uçtan uca (yönlendirme, dönüş, çerez, hesap eşleme, reddedilen durumlar, sessiz giriş, iki çıkış ucu, loglar), `EskylabLoginModeTests` girişin her modda açık olduğunu, `EskylabLoginNotConfiguredTests` ayarlar eksikken uçların `503` döndüğünü doğrular. `PlaceRolesTests` yetkilerin yalnız Keycloak rollerinden geldiğini (veritabanındaki rollerin, mail oturumlarının ve eski oturumların yetkisiz olduğunu, moderatör uçlarının kapısını, yetkili oturumun 8 saatte bitip silindiğini, çerez ömürlerini, piksel beklemesini, kaldırılan uçları), `ElevatedSessionLifetimeTests` `PLACE_ELEVATED_SESSION_TTL`'in çalıştığını doğrular. `TokenStorageTests` değerlerin yalnız özet olarak saklandığını ve düz saklanmış eski değerlerin çalışmaya devam edip özetlendiğini, `CookieAndCsrfTests` çerez özniteliklerini, başka bir origin'den gelen moderatör isteğinin ve production'da `http://` ile `localhost` kökenlerinin reddedildiğini, `DevProfileCorsTests` `localhost:3000`'in yalnız `dev` profilinde izinli olduğunu (tuval soketi dahil), `WebSocketOriginTests` tuval soketinin production'da yalnız frontend'in kökeninden açıldığını (gerçek el sıkışmayla; başka kökenden `403`), `WebSocketClientSendTests` istemcinin sokette yayın yapamadığını (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığını, `ClientIpTests` istemci adresinin `X-Forwarded-For`'dan nasıl seçildiğini, `BanTests` yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğunu, yasak kaldırmayı ve denetim kaydını, `MaintenanceTests` bakım işini, `WhitelistLifecycleTests` whitelist'in iptal/geri yükleme yaşam döngüsünü doğrular. `RetentionSweepTests` imha işinin kurallarını (süreler, dry-run ile apply'ın aynı satırları seçmesi, ikinci koşunun bir şey değiştirmemesi, kilit, fren, partiler, günlük zamanlama, kişisiz log), `RetentionSettingsTests` ayarların okunmasını doğrular; `WhitelistLifecycleTests` adresi boşalmış kaydın da iptal edilip geri yüklenebildiğini doğrular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
+CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile bir Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
 
-### İmaj ve yayın
+| Test | Doğruladığı |
+|---|---|
+| `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği |
+| `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
+| `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |
+| `WhitelistedMailTests` | Beyaz liste ekleme ucunun kalktığı |
+| `EskylabLoginTests` | e-skylab girişi uçtan uca (yönlendirme, dönüş, çerez, hesap eşleme, reddedilen durumlar, sessiz giriş, iki çıkış ucu, loglar) |
+| `EskylabLoginModeTests` | e-skylab girişinin her modda açık olduğu |
+| `EskylabLoginNotConfiguredTests` | Ayarlar eksikken uçların `503` döndüğü |
+| `PlaceRolesTests` | Yetkilerin yalnız Keycloak rollerinden geldiği (veritabanındaki roller, mail oturumları ve eski oturumlar yetkisiz; moderatör uçlarının kapısı; yetkili oturumun 8 saatte bitip silinmesi; çerez ömürleri; piksel beklemesi; kaldırılan uçlar) |
+| `ElevatedSessionLifetimeTests` | `PLACE_ELEVATED_SESSION_TTL`'in çalıştığı |
+| `TokenStorageTests` | Değerlerin yalnız özet olarak saklandığı; düz saklanmış eski değerlerin çalışmaya devam edip özetlendiği |
+| `CookieAndCsrfTests` | Çerez öznitelikleri; başka bir origin'den gelen moderatör isteğinin ve production'da `http://` ile `localhost` kökenlerinin reddi |
+| `LegacyCookieDomainTests` | Ad taşınırken çerezlerin yeni `Domain`'e taşınması |
+| `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
+| `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
+| `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
+| `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
+| `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
+| `MaintenanceTests` | Bakım işi |
+| `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |
+| `RetentionSweepTests` | İmha işinin kuralları (süreler, dry-run ile apply'ın aynı satırları seçmesi, ikinci koşunun bir şey değiştirmemesi, kilit, fren, partiler, günlük zamanlama, kişisiz log) |
+| `RetentionSettingsTests` | İmha ayarlarının okunması |
+| `LiveFrontendRequestsTests` | Canlı frontend'in bugün gönderdiği isteklerin çalışmaya devam ettiği |
 
-`.github/workflows/ghcr.yml`:
+## CI
 
-- **PR:** testler koşar, imaj derlenir, bir Postgres servis konteynerine karşı açılır ve `GET /api/pixels/getColors` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanına dokunur).
+Tek iş akışı: [`.github/workflows/ghcr.yml`](.github/workflows/ghcr.yml). Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda iki iş koşar.
+
+- **`test`:** JDK 21 (Temurin) ile `mvn -B verify` (Testcontainers, runner'ın Docker'ında). Ayrıca `examples/docker-compose.yml`'nin sözdizimi `docker compose config -q` ile denetlenir.
+- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /api/pixels/getColors` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanına dokunur). Yalnız push'ta, yoklanan imaj GHCR'ye gönderilir.
+
+## Dağıtım
+
 - **`main`'e push:** `ghcr.io/skylab-kulubu/yildizplace-backend:latest` ve `:<sha>`. Canlıya dokunmaz.
 - **`production`'a push:** `:production` ve `:<sha>`; ardından `DOKPLOY_DEPLOY_HOOK` repo sırrı tanımlıysa Dokploy deploy webhook'u çağrılır (tanımlı değilse adım atlanır).
+- Yayın, `main`'den `production`'a tek bir squash PR ile yapılır. Place'in sandbox ortamı yoktur.
+- Uygulama etkinlik uygulamalarının ayrı Dokploy projesinde çalışır (ADR-0057); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).
 
-Yayın, `main`'den `production`'a squash PR ile yapılır. İmaj `linux/amd64`'tür.
+## Güvenlik ve kişisel veri ilkeleri
+
+- Giriş bağlantısı ve oturum değerleri yalnız SHA-256 özeti olarak saklanır; Keycloak token'ları saklanmaz ve tarayıcıya gitmez (yalnız çıkış için ID token ipucu, oturum satırıyla birlikte silinir).
+- Çerezler `HttpOnly`, `Secure`, `SameSite=Lax`; API ve tuval soketi yalnız izinli kökenlere açıktır.
+- İstemci adresi yalnız güvenilen vekilden okunur; yasaklar, saatlik bağlantı sınırı ve piksel kayıtları için saklanır, uygulama logunda görünmez. Log adres, e-posta, token ya da sır taşımaz; yalnız sayı ve eylem.
+- Saklama süreleri ve imha [Saklama ve imha](#saklama-ve-imha) tablosundadır (adres ve oturum 90 gün, kullanıcı yasağı 2 yıl, okul adresi son etkinlikten 1 yıl). Makbuzlar kişisizdir.
+- Moderasyon eylemleri değişmeyen bir denetim kaydına yazılır.
+- **Güvenlik açığı bildirimi:** açığı herkese açık issue olarak yazmayın; `info@yildizskylab.com` adresine e-postayla bildirin.
+
+## Katkı
+
+- `main`'den dal açın, PR'ı `main`'e gönderin; CI yeşil olmalı. `production` yalnız yayın PR'ıyla değişir.
+- Commit ve PR dili Türkçedir; kısa, ne değiştiğini söyleyen bir başlık yazın.
+- Yeni ortam değişkeni ekleyen değişiklik bu README'deki tabloyu ve `application.properties`'teki açıklamayı birlikte günceller.
+- Mimari kararlar ve terimler e-skylab'dadır: [ADR'ler](https://github.com/skylab-kulubu/e-skylab/tree/main/docs/adr), [CONTEXT.md](https://github.com/skylab-kulubu/e-skylab/blob/main/CONTEXT.md).
+
+## Ayrıntılı belgeler
+
+Depoda ayrı bir `docs/` dizini yoktur; bu README tek belgedir. İlgili kararlar:
+
+- [ADR-0042](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0042-durable-domain-records-are-archived-not-deleted.md): kalıcı kayıtlar silinmez, arşivlenir (whitelist)
+- [ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md): etkinlik uygulamaları ayrı Dokploy projesinde
+- [ADR-0058](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0058-admin-panel-keeps-tokens-on-its-server.md): token'lar sunucuda kalır (BFF)
+- [ADR-0060](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0060-place-login-mode-is-configurable-and-roles-come-from-keycloak.md): Place giriş modu ve Keycloak rolleri
+- [ADR-0062](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0062-retention-periods-and-periodic-destruction.md): saklama süreleri ve periyodik imha
+- [ADR-0090](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0090-product-hostnames-are-english-proper-names-stay-old-names-are-deleted.md): ürün alan adları (`place-api.`)
