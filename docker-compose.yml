@@ -18,6 +18,9 @@ services:
       # Cloudflare's published test secret: every token passes.
       TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
       DOMAIN: localhost
+      # Required. No proxy sits in front locally, so only loopback is trusted and
+      # X-Forwarded-For from anywhere else is ignored.
+      PLACE_TRUSTED_PROXY_RANGES: "127.0.0.1/32,::1/128"
     depends_on:
       db:
         condition: service_healthy
