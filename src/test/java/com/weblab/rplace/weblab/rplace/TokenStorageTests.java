@@ -110,6 +110,8 @@ class TokenStorageTests {
 
 		assertThat(body).doesNotContain(sha256(moderator.getValue())).doesNotContain(moderator.getValue());
 		assertThat(body).doesNotContain("tokenHash").doesNotContain("cloudflareToken").doesNotContain("legacyToken");
+		// The e-skylab session's logout hint (its ID token) stays on the server too.
+		assertThat(body).doesNotContain("idTokenHint").doesNotContain("eyJ");
 	}
 
 	@Test

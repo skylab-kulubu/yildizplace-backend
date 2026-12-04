@@ -21,6 +21,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
@@ -40,6 +41,7 @@ import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,6 +57,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({PostgresTestcontainer.class, TestClock.Config.class})
 @ActiveProfiles("test")
 class EskylabLoginTests {
+
+	// The production frontend: the one origin PLACE_CORS_ALLOWED_ORIGINS allows here.
+	private static final String PLACES_FRONTEND = "https://place.yildizskylab.com";
 
 	@RegisterExtension
 	static final GreenMailExtension smtp = MailLogin.smtpServer();
@@ -357,6 +362,112 @@ class EskylabLoginTests {
 				.doesNotContain(EskylabLogin.queryOf(back).get("code"));
 	}
 
+	@Test
+	void theEskylabLogoutEndsThePlaceSessionAndSendsTheBrowserToKeycloaksEndSession() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.eskylab@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		String idToken = idTokenHintOf("cikis.eskylab@std.yildiz.edu.tr");
+		int keycloakRequests = FakeEskylab.requests().size();
+
+		URI keycloak = redirectOf(eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(cookie().maxAge("user_token", 0))
+				.andExpect(cookie().maxAge("isAdmin", 0)));
+
+		// The login's ID token names the e-skylab session, so Keycloak ends it without asking.
+		assertThat(idToken).startsWith("eyJ");
+		assertThat(keycloak.toString()).startsWith(FakeEskylab.issuer() + "/endsession?");
+		assertThat(EskylabLogin.queryOf(keycloak))
+				.containsEntry("id_token_hint", idToken)
+				.containsEntry("client_id", "place")
+				.containsEntry("post_logout_redirect_uri", FRONTEND + "/");
+		placeAPixelWith(mockMvc, session).andExpect(status().isForbidden());
+		// The hint went with the session row.
+		assertThat(sessionsOf("cikis.eskylab@std.yildiz.edu.tr")).isZero();
+		// The browser ends the e-skylab session; the backend sends Keycloak nothing.
+		assertThat(FakeEskylab.requests()).hasSize(keycloakRequests);
+	}
+
+	@Test
+	void theEskylabLogoutComesBackToACheckedPathOnTheFrontend() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.donus@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		URI toPlay = redirectOf(eskylabLogout(session, "returnTo", "/play").andExpect(status().isFound()));
+		assertThat(EskylabLogin.queryOf(toPlay)).containsEntry("post_logout_redirect_uri", FRONTEND + "/play");
+
+		Cookie another = logIn(mockMvc, claims("school_email", "cikis.disari@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		URI elsewhere = redirectOf(eskylabLogout(another, "returnTo", "https://evil.example/").andExpect(status().isFound()));
+		assertThat(EskylabLogin.queryOf(elsewhere)).containsEntry("post_logout_redirect_uri", FRONTEND + "/");
+	}
+
+	@Test
+	void anEndedElevatedSessionStillLogsOutAtKeycloak() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.yetkili@std.yildiz.edu.tr",
+				"resource_access", FakeEskylab.placeClientRoles("place:admin")))
+				.andReturn().getResponse().getCookie("user_token");
+		clock.advance(Duration.ofHours(9));
+
+		URI keycloak = redirectOf(eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(cookie().maxAge("user_token", 0)));
+
+		assertThat(keycloak.toString()).startsWith(FakeEskylab.issuer() + "/endsession?");
+		assertThat(sessionsOf("cikis.yetkili@std.yildiz.edu.tr")).isZero();
+	}
+
+	@Test
+	void theEskylabLogoutOfAMailSessionGoesStraightToTheFrontend() throws Exception {
+		Cookie session = openLink(mockMvc, MailLogin.requestLink(mockMvc, smtp, "cikis.mail@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		assertThat(idTokenHintOf("cikis.mail@std.yildiz.edu.tr")).isNull();
+		int keycloakRequests = FakeEskylab.requests().size();
+
+		eskylabLogout(session)
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl(FRONTEND + "/"))
+				.andExpect(cookie().maxAge("user_token", 0));
+
+		placeAPixelWith(mockMvc, session).andExpect(status().isForbidden());
+		assertThat(FakeEskylab.requests()).hasSize(keycloakRequests);
+	}
+
+	@Test
+	void theEskylabLogoutWithoutASessionGoesStraightToTheFrontend() throws Exception {
+		mockMvc.perform(post("/api/auth/eskylab/logout").header("Origin", PLACES_FRONTEND))
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl(FRONTEND + "/"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "https://evil.example", "https://place-api.yildizskylab.com.evil.example"})
+	void theEskylabLogoutFromAnotherPageChangesNothing(String origin) throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.csrf@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		var request = post("/api/auth/eskylab/logout").cookie(session);
+		if (!origin.isEmpty()) {
+			request.header("Origin", origin);
+		}
+
+		mockMvc.perform(request)
+				.andExpect(status().isForbidden())
+				.andExpect(cookie().doesNotExist("user_token"));
+
+		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+	}
+
+	@Test
+	void theEskylabLogoutIsNotAGet() throws Exception {
+		Cookie session = logIn(mockMvc, claims("school_email", "cikis.get@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+
+		mockMvc.perform(get("/api/auth/eskylab/logout").cookie(session).header("Origin", PLACES_FRONTEND))
+				.andExpect(cookie().doesNotExist("user_token"))
+				.andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(302));
+
+		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+	}
+
 	/** Refused: back on the frontend with ?sso=error, and not logged in. */
 	private static void assertRefused(ResultActions callback) throws Exception {
 		callback.andExpect(status().isFound())
@@ -369,6 +480,32 @@ class EskylabLoginTests {
 		callback.andExpect(status().isFound())
 				.andExpect(redirectedUrl(FRONTEND + "/?sso=no_school_email"))
 				.andExpect(cookie().doesNotExist("user_token"));
+	}
+
+	/**
+	 * POST /api/auth/eskylab/logout as the frontend's logout form sends it (from Place's page, with
+	 * this session cookie and query parameters: name, value, ...).
+	 */
+	private ResultActions eskylabLogout(Cookie session, String... parameters) throws Exception {
+		MockHttpServletRequestBuilder request = post("/api/auth/eskylab/logout").cookie(session).header("Origin", PLACES_FRONTEND);
+		for (int i = 0; i < parameters.length; i += 2) {
+			request.param(parameters[i], parameters[i + 1]);
+		}
+		return mockMvc.perform(request);
+	}
+
+	private static URI redirectOf(ResultActions response) {
+		return URI.create(response.andReturn().getResponse().getRedirectedUrl());
+	}
+
+	private String idTokenHintOf(String schoolMail) {
+		return database.queryForObject("SELECT t.id_token_hint FROM user_tokens t JOIN users u ON u.id = t.user_id"
+				+ " WHERE u.school_mail = ? AND t.kind = 'SESSION'", String.class, schoolMail);
+	}
+
+	private int sessionsOf(String schoolMail) {
+		return database.queryForObject("SELECT count(*) FROM user_tokens t JOIN users u ON u.id = t.user_id"
+				+ " WHERE u.school_mail = ? AND t.kind = 'SESSION'", Integer.class, schoolMail);
 	}
 
 	private int accountsOf(String schoolMail) {
