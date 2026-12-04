@@ -5,6 +5,7 @@ import com.icegreen.greenmail.junit5.GreenMailExtension;
 import com.icegreen.greenmail.util.ServerSetupTest;
 import jakarta.mail.Message;
 import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Requesting a login link sends it over SMTP to the school address that asked for it.
+ * The link points at the frontend (PLACE_FRONTEND_URL, production's by default).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -65,6 +68,44 @@ class LoginCodeMailTests {
 				.extracting(Object::toString)
 				.containsExactly("ayse.yilmaz@std.yildiz.edu.tr");
 		assertThat(received[0].getSubject()).isEqualTo("YıldızPlace Giriş Bağlantısı");
+	}
+
+	@Test
+	void theMailedLinkPointsAtProductionsFrontendByDefault() throws Exception {
+		assertThat(mailedText(mockMvc, "can.demir@std.yildiz.edu.tr"))
+				.containsPattern("href=\"https://place\\.yildizskylab\\.com/play\\?token=[A-Za-z0-9_=-]+\"");
+	}
+
+	@Nested
+	@TestPropertySource(properties = "place.frontend-url=https://place.test/")
+	class WithAFrontendUrl {
+
+		@Autowired
+		private MockMvc mockMvc;
+
+		@Test
+		void theMailedLinkPointsAtThatFrontend() throws Exception {
+			String text = mailedText(mockMvc, "elif.sahin@std.yildiz.edu.tr");
+			assertThat(text).containsPattern("href=\"https://place\\.test/play\\?token=[A-Za-z0-9_=-]+\"");
+			assertThat(text).doesNotContain("place.yildizskylab.com");
+		}
+	}
+
+	/** The text of the login mail sent to the address; the mailboxes are emptied before and after. */
+	private static String mailedText(MockMvc mockMvc, String schoolMail) throws Exception {
+		smtp.purgeEmailFromAllMailboxes();
+		mockMvc.perform(post("/api/users/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"schoolMail\":\"" + schoolMail + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true));
+
+		assertThat(smtp.waitForIncomingEmail(5_000, 1)).isTrue();
+		MimeMessage[] mails = smtp.getReceivedMessagesForDomain(schoolMail);
+		assertThat(mails).isNotEmpty();
+		String text = MailLogin.textOf(mails[mails.length - 1]);
+		smtp.purgeEmailFromAllMailboxes();
+		return text;
 	}
 
 }
