@@ -92,6 +92,11 @@ public class EskylabLoginManager implements EskylabLoginService {
     }
 
     @Override
+    public boolean hasFrontend() {
+        return frontend.isConfigured();
+    }
+
+    @Override
     public URI start(String requestedReturnPath, boolean silent, String browser) {
         String returnPath = frontend.returnPath(requestedReturnPath);
         Instant now = clock.instant();
@@ -132,7 +137,7 @@ public class EskylabLoginManager implements EskylabLoginService {
 
         if (error != null) {
             if (attempt.isSilent() && NO_ESKYLAB_SESSION.contains(error)) {
-                return new EskylabLoginResult(null, null, frontend.url(returnPath, "none"));
+                return EskylabLoginResult.none(frontend.url(returnPath, "none"));
             }
             return refused(new EskylabLoginException("Keycloak answered " + loggable(error)), returnPath);
         }
@@ -141,17 +146,33 @@ public class EskylabLoginManager implements EskylabLoginService {
             if (code == null || code.isBlank()) {
                 throw new EskylabLoginException("callback without code");
             }
-            IDTokenClaimsSet claims = keycloak.redeem(code, new CodeVerifier(attempt.getCodeVerifier()), new Nonce(attempt.getNonce()));
+            EskylabClient.SignedIn signedIn = keycloak.redeem(code, new CodeVerifier(attempt.getCodeVerifier()), new Nonce(attempt.getNonce()));
+            IDTokenClaimsSet claims = signedIn.claims();
             Role role = placeRole(keycloak.clientRoles(claims));
-            return new EskylabLoginResult(admit(claims, role, clientIp), role, frontend.url(returnPath, null));
+            return new EskylabLoginResult(admit(claims, role, clientIp), role, frontend.url(returnPath, null), signedIn.idToken());
         } catch (EskylabLoginBannedException e) {
             log.warn("e-skylab login refused: {}", e.getMessage());
-            return new EskylabLoginResult(null, null, frontend.url(returnPath, "banned"));
+            return EskylabLoginResult.none(frontend.url(returnPath, "banned"));
         } catch (EskylabLoginNoSchoolEmailException e) {
             log.warn("e-skylab login refused: {}", e.getMessage());
-            return new EskylabLoginResult(null, null, frontend.url(returnPath, "no_school_email"));
+            return EskylabLoginResult.none(frontend.url(returnPath, "no_school_email"));
         } catch (EskylabLoginException e) {
             return refused(e, returnPath);
+        }
+    }
+
+    @Override
+    public URI logout(String requestedReturnPath, boolean eskylabSession, String idTokenHint) {
+        URI frontendUrl = frontend.url(frontend.returnPath(requestedReturnPath), null);
+        if (!eskylabSession || !configured) {
+            return frontendUrl;
+        }
+        try {
+            return keycloak.logoutRequest(idTokenHint, frontendUrl);
+        } catch (EskylabLoginException e) {
+            // The Place session has ended already; only the e-skylab session stays.
+            log.warn("e-skylab logout could not reach Keycloak: {}", e.getMessage());
+            return frontendUrl;
         }
     }
 
@@ -209,7 +230,7 @@ public class EskylabLoginManager implements EskylabLoginService {
 
     private EskylabLoginResult refused(EskylabLoginException reason, String returnPath) {
         log.warn("e-skylab login refused: {}", reason.getMessage());
-        return new EskylabLoginResult(null, null, frontend.url(returnPath, "error"));
+        return EskylabLoginResult.none(frontend.url(returnPath, "error"));
     }
 
     // The error parameter comes from the browser: log it only when it looks like an OAuth error code.

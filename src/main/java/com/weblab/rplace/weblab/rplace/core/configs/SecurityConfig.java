@@ -60,6 +60,7 @@ public class SecurityConfig{
 
                                .requestMatchers("/api/auth/mode").permitAll()
                                .requestMatchers("/api/auth/eskylab/login", "/api/auth/eskylab/callback").permitAll()
+                               .requestMatchers(TokenAuthFilter.ESKYLAB_LOGOUT).permitAll()
 
                                .requestMatchers("/api/users/register").permitAll()
                                .requestMatchers("/api/users/login").permitAll()

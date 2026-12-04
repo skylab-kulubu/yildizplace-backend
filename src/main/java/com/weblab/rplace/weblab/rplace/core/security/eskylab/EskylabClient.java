@@ -9,6 +9,7 @@ import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
 import com.nimbusds.jwt.JWT;
+import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
 import com.nimbusds.oauth2.sdk.GeneralException;
@@ -26,6 +27,7 @@ import com.nimbusds.oauth2.sdk.id.State;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 import com.nimbusds.openid.connect.sdk.AuthenticationRequest;
+import com.nimbusds.openid.connect.sdk.LogoutRequest;
 import com.nimbusds.openid.connect.sdk.Nonce;
 import com.nimbusds.openid.connect.sdk.OIDCScopeValue;
 import com.nimbusds.openid.connect.sdk.OIDCTokenResponse;
@@ -50,9 +52,10 @@ import java.util.stream.Collectors;
  * Place's side of e-skylab's Keycloak (ADR 0060): the backend is the confidential
  * client "place" and runs the authorization code flow with PKCE. Keycloak's
  * endpoints come from its discovery document, read once and kept; its signing keys
- * are cached and read again when an unknown key shows up. Keycloak's tokens never
- * leave this class: the code is redeemed here, the ID token is checked here, and
- * only its checked claims go out.
+ * are cached and read again when an unknown key shows up. The code is redeemed here
+ * and the ID token is checked here; its checked claims go out, and the ID token
+ * itself only to be kept as the session's logout hint. Access and refresh tokens
+ * never leave this class.
  */
 @Component
 public class EskylabClient {
@@ -74,6 +77,10 @@ public class EskylabClient {
     private volatile Discovered discovered;
 
     private record Discovered(OIDCProviderMetadata metadata, IDTokenValidator idTokenValidator) {
+    }
+
+    /** A redeemed login: the checked claims of the ID token, and the ID token as Keycloak signed it. */
+    public record SignedIn(IDTokenClaimsSet claims, String idToken) {
     }
 
     public EskylabClient(@Value("${keycloak.issuer:}") String issuer,
@@ -122,11 +129,35 @@ public class EskylabClient {
     }
 
     /**
-     * Redeems the code with the client secret and the PKCE verifier and returns the
-     * checked claims of the ID token: signature (Keycloak's keys), issuer, audience
-     * containing this client, nonce, expiry and issue time.
+     * Keycloak's end-session endpoint for an RP-initiated logout (OpenID Connect
+     * RP-Initiated Logout 1.0): id_token_hint (the ID token of the session's login)
+     * names the e-skylab session, so Keycloak ends it without asking; client_id names
+     * this client, post_logout_redirect_uri where Keycloak sends the browser afterwards.
+     * Without a hint (sessions from before it was kept) Keycloak asks the person to
+     * confirm. The address must be one of the client's valid post logout redirect URIs.
      */
-    public IDTokenClaimsSet redeem(String code, CodeVerifier codeVerifier, Nonce nonce) throws EskylabLoginException {
+    public URI logoutRequest(String idTokenHint, URI postLogoutRedirect) throws EskylabLoginException {
+        URI endSession = discover().metadata().getEndSessionEndpointURI();
+        if (endSession == null) {
+            throw new EskylabLoginException("Keycloak's discovery document has no end_session_endpoint");
+        }
+        JWT hint = null;
+        if (idTokenHint != null && !idTokenHint.isBlank()) {
+            try {
+                hint = JWTParser.parse(idTokenHint);
+            } catch (java.text.ParseException e) {
+                // Not a token: log out without the hint; Keycloak then asks.
+            }
+        }
+        return new LogoutRequest(endSession, hint, null, new ClientID(clientId), postLogoutRedirect, null, null).toURI();
+    }
+
+    /**
+     * Redeems the code with the client secret and the PKCE verifier and returns the
+     * checked claims of the ID token (signature with Keycloak's keys, issuer, audience
+     * containing this client, nonce, expiry and issue time) with the ID token itself.
+     */
+    public SignedIn redeem(String code, CodeVerifier codeVerifier, Nonce nonce) throws EskylabLoginException {
         Discovered keycloak = discover();
 
         HTTPRequest request = new TokenRequest(
@@ -156,7 +187,7 @@ public class EskylabClient {
             throw new EskylabLoginException("token endpoint answer has no ID token");
         }
         try {
-            return keycloak.idTokenValidator().validate(idToken, nonce);
+            return new SignedIn(keycloak.idTokenValidator().validate(idToken, nonce), idToken.serialize());
         } catch (BadJOSEException | JOSEException e) {
             throw new EskylabLoginException("ID token rejected: " + e.getMessage());
         }
