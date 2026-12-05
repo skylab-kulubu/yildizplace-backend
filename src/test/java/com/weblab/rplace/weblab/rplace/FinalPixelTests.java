@@ -98,13 +98,21 @@ class FinalPixelTests {
 		load("[{\"x\":6,\"y\":6,\"color\":\"ffffff\"},{\"x\":400,\"y\":0,\"color\":\"ffffff\"}]")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.success").value(false))
-				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: 2. hücre tuvalin dışında."));
+				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: 2. hücrenin konumu eksik ya da tuvalin dışında."));
 		load("[{\"x\":6,\"y\":6,\"color\":\"123456\"}]")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: 1. hücrenin rengi paletin dışında."));
 		load("[{\"x\":6,\"y\":6,\"color\":\"ffffff\"},{\"x\":6,\"y\":6,\"color\":\"515252\"}]")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: 2. hücre listede iki kez var."));
+
+		load("[{\"y\":6,\"color\":\"ffffff\"}]")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: 1. hücrenin konumu eksik ya da tuvalin dışında."));
+		// An empty list would wipe the picture: refused.
+		load("[]")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value("Final resim yüklenmedi: Liste boş."));
 
 		assertThat(database.queryForList("SELECT x FROM final_pixels", Integer.class)).containsExactly(5);
 	}

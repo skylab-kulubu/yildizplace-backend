@@ -10,9 +10,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class FinalPixelDto {
 
-    private int x;
+    private Integer x;
 
-    private int y;
+    private Integer y;
 
     private String color;
 

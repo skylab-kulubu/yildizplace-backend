@@ -71,19 +71,23 @@ public class FinalPixelManager implements FinalPixelService {
     @Override
     @Transactional
     public Result replaceAll(List<FinalPixelDto> pixels) {
-        if (pixels == null) {
-            return new ErrorResult(Messages.finalPixelsInvalid + " Liste yok.");
+        if (pixels == null || pixels.isEmpty()) {
+            return new ErrorResult(Messages.finalPixelsInvalid + " Liste boş.");
+        }
+        long canvasCells = (long) (maxX + 1) * (maxY + 1);
+        if (pixels.size() > canvasCells) {
+            return new ErrorResult(Messages.finalPixelsInvalid + " Listede tuvaldekinden (" + canvasCells + ") çok hücre var.");
         }
         Set<Long> cells = new HashSet<>();
         for (int i = 0; i < pixels.size(); i++) {
             FinalPixelDto pixel = pixels.get(i);
-            if (pixel == null || pixel.getX() < 0 || pixel.getX() > maxX || pixel.getY() < 0 || pixel.getY() > maxY) {
-                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücre tuvalin dışında.");
+            if (pixel == null || pixel.getX() == null || pixel.getY() == null || pixel.getX() < 0 || pixel.getX() > maxX || pixel.getY() < 0 || pixel.getY() > maxY) {
+                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin konumu eksik ya da tuvalin dışında.");
             }
             if (!pixelService.isAllowedColor(pixel.getColor())) {
                 return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin rengi paletin dışında.");
             }
-            if (!cells.add(((long) pixel.getX() << 32) | pixel.getY())) {
+            if (!cells.add(((long) pixel.getX() << 32) | pixel.getY().longValue())) {
                 return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücre listede iki kez var.");
             }
         }

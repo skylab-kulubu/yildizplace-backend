@@ -192,7 +192,7 @@ src/main/resources/
 
 ## API
 
-Bütün uçlar `/api/` altındadır (platformun `/v1` düzenine geçmedi); servis hesabıyla çağrılan bir uç yoktur. API tanımı (OpenAPI 3) denetleyicilerden üretilir ve herkese açıktır: `GET /v3/api-docs` (springdoc; Swagger arayüzü yok). Platformun ortak API belge sayfası (Scalar, `api.yildizskylab.com` kökünde) bu adresi kaynak olarak ekleyebilir.
+Bütün uçlar `/api/` altındadır (platformun `/v1` düzenine geçmedi); servis hesabıyla çağrılan bir uç yoktur. API tanımı (OpenAPI 3) denetleyicilerden üretilir ve herkese açıktır: `GET /v3/api-docs` (springdoc; Swagger arayüzü yok). Platformun ortak API belge sayfası (Scalar, `api.yildizskylab.com` kökünde) belgeleri derleme anında üretip aynı kökenden sunar; Place'in belgesi çalışma anında üretilir ve `/v3/api-docs` için CORS yoktur. Sayfaya alınması ayrı iş: belge derlemede dosyaya yazılır ya da sayfa onu sunucu tarafında çeker.
 
 Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" her oturumdur; "mod" `ROLE_MODERATOR` ya da `ROLE_ADMIN` ister; "admin" yalnız `ROLE_ADMIN`.
 
@@ -391,13 +391,14 @@ Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client ro
 - Yetkili oturumun `user_token` ve `isAdmin=true` çerezleri oturumla aynı ömürdedir (varsayılan 8 saat).
 - Diğer her oturum `ROLE_USER`'dır ve uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), yetkili oturumlardan önceki sürümlerde açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
 - Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin (3 saniye) atlanması oturumun rolüne bakar.
+- Alan doldurma ve geri getirme de denetim kaydına yazılır (`canvas_fill`, `canvas_bring_back`; alan ve renk).
 - `place:moderator` kişileri ve pikselleri yönetir: yasaklar, denetim kaydı, piksel kayıtları ("bu pikseli kim koydu"), oturum kayıtları, whitelist, beklemesiz piksel. `place:admin` bunların hepsini ve tuvalin genelini değiştiren işleri yapar: alan doldurma (`fill`), alanı geri getirme (`bringBackPixels`), final resmi yükleme.
 
 #### Final resim
 
 `FINAL_PIXEL_ENABLED=true` iken konan her piksel, istenen renk ne olursa olsun, hücrenin `final_pixels`'teki rengini alır; resim oynandıkça ortaya çıkar. Final rengi olmayan hücreye bu kipte piksel konamaz.
 
-- Resmi admin yükler: `PUT /api/finalPixels` ve gövde `[{"x":0,"y":0,"color":"ff4500"}, ...]`. Liste eskisinin yerine geçer. Önce bütünüyle denetlenir (tuvalin içinde, paletteki bir renk, aynı hücre iki kez yok); bir hücre bozuksa `400` ve ilk bozuk hücreyi söyleyen mesaj döner, hiçbir şey değişmez. Yükleme denetim kaydına yazılır (`final_pixels_replaced`, hücre sayısıyla).
+- Resmi admin yükler: `PUT /api/finalPixels` ve gövde `[{"x":0,"y":0,"color":"ff4500"}, ...]` (renk: paletteki altı haneli, `0x`'siz, küçük harf yazım önerilir; tuvalin kabul ettiği öteki yazımlar da geçer). Liste eskisinin yerine geçer. Önce bütünüyle denetlenir (boş değil, tuvaldekinden çok hücre yok, her hücrenin konumu var ve tuvalin içinde, paletteki bir renk, aynı hücre iki kez yok); bir hücre bozuksa `400` ve ilk bozuk hücreyi söyleyen mesaj döner, hiçbir şey değişmez. `final_pixels(x, y)` tekildir. Yükleme denetim kaydına yazılır (`final_pixels_replaced`, hücre sayısıyla).
 - `GET /api/finalPixels/summary` (mod): `{"enabled":true,"count":160000,"canvasCells":160000}`.
 
 #### e-skylab ile giriş (BFF)

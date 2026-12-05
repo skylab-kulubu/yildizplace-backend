@@ -321,6 +321,20 @@ class PlaceRolesTests {
 	}
 
 	@Test
+	void fillingAndBringingBackAnAreaAreInTheAuditLog() throws Exception {
+		Cookie admin = eskylabSession("denetim.doldur@std.yildiz.edu.tr", "place:admin");
+		String area = "{\"startX\":0,\"startY\":0,\"endX\":1,\"endY\":1,\"color\":\"ffffff\"}";
+
+		mockMvc.perform(post("/api/pixels/fill").cookie(admin).contentType(MediaType.APPLICATION_JSON).content(area))
+				.andExpect(jsonPath("$.success").value(true));
+		mockMvc.perform(post("/api/pixels/bringBackPixels").cookie(admin).contentType(MediaType.APPLICATION_JSON).content(area))
+				.andExpect(jsonPath("$.success").value(true));
+
+		assertThat(database.queryForList("SELECT action || ' ' || target FROM moderation_audit_log WHERE action LIKE 'canvas_%' ORDER BY id", String.class))
+				.containsSubsequence("canvas_fill 0,0-1,1 ffffff", "canvas_bring_back 0,0-1,1");
+	}
+
+	@Test
 	void anEskylabModeratorPlacesPixelsWithoutTheCooldown() throws Exception {
 		Cookie moderator = eskylabSession("hizli.moderator@std.yildiz.edu.tr", "place:moderator");
 		passTurnstile(moderator);
