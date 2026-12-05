@@ -117,28 +117,28 @@ public class UserManager implements UserService, UserDetailsService {
     public DataResult<User> logInWithLink(String linkToken, String ipAddress) {
         // Before the link is used, so it still works from another address while it lasts.
         if (banService.isIpAddressBanned(ipAddress)) {
-            return new ErrorDataResult<>(Messages.ipBanned, ErrorCodes.BANNED);
+            return ErrorDataResult.withCode(Messages.ipBanned, ErrorCodes.BANNED);
         }
 
         var linkResult = userTokenService.useLoginLink(linkToken);
 
         if (!linkResult.isSuccess()) {
-            return new ErrorDataResult<>(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
+            return ErrorDataResult.withCode(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
         }
 
         // The account went away after the link was mailed (retention): the link is no good either.
         var userResult = getUserById(linkResult.getData().getUserId());
         if (!userResult.isSuccess()) {
-            return new ErrorDataResult<>(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
+            return ErrorDataResult.withCode(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
         }
 
         if(!isSchoolMailAllowed(userResult.getData().getSchoolMail())){
-            return new ErrorDataResult<>(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL);
+            return ErrorDataResult.withCode(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL);
         }
 
         // A link mailed before the ban does not log in after it.
         if (banService.isUserIdBanned(userResult.getData().getId())) {
-            return new ErrorDataResult<>(Messages.userIsBanned, ErrorCodes.BANNED);
+            return ErrorDataResult.withCode(Messages.userIsBanned, ErrorCodes.BANNED);
         }
 
         return new SuccessDataResult<>(userResult.getData(), Messages.loginSuccess);
