@@ -149,7 +149,13 @@ public class EskylabLoginManager implements EskylabLoginService {
             EskylabClient.SignedIn signedIn = keycloak.redeem(code, new CodeVerifier(attempt.getCodeVerifier()), new Nonce(attempt.getNonce()));
             IDTokenClaimsSet claims = signedIn.claims();
             Role role = placeRole(keycloak.clientRoles(claims));
-            return new EskylabLoginResult(admit(claims, role, clientIp), role, frontend.url(returnPath, null), signedIn.idToken());
+            User user = admit(claims, role, clientIp);
+            // A login for the admin pages by someone without a Place role still logs in (as a user), but
+            // lands on the canvas with ?sso=no_place_role instead of a page that would turn them away.
+            if (role == Role.ROLE_USER && isAdminPath(returnPath)) {
+                return new EskylabLoginResult(user, role, frontend.url("/", "no_place_role"), signedIn.idToken());
+            }
+            return new EskylabLoginResult(user, role, frontend.url(returnPath, null), signedIn.idToken());
         } catch (EskylabLoginBannedException e) {
             log.warn("e-skylab login refused: {}", e.getMessage());
             return EskylabLoginResult.none(frontend.url(returnPath, "banned"));
@@ -215,6 +221,12 @@ public class EskylabLoginManager implements EskylabLoginService {
             throw new EskylabLoginBannedException("the address is banned");
         }
         return userService.findOrCreateUser(schoolMail);
+    }
+
+    // The frontend's admin pages: /admin and anything under it.
+    private static boolean isAdminPath(String returnPath) {
+        String path = returnPath.split("[?#]", 2)[0];
+        return path.equals("/admin") || path.startsWith("/admin/");
     }
 
     // The session's role. place:admin wins over place:moderator: admins may do everything moderators may.

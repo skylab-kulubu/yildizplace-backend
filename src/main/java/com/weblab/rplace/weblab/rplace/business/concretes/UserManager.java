@@ -3,7 +3,6 @@ package com.weblab.rplace.weblab.rplace.business.concretes;
 import com.weblab.rplace.weblab.rplace.business.abstracts.BanService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserTokenService;
-import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
 import com.weblab.rplace.weblab.rplace.core.security.TokenHashes;
@@ -35,8 +34,6 @@ public class UserManager implements UserService, UserDetailsService {
 
     private final EmailService emailService;
 
-    private final WhitelistedMailService whiteListedMailService;
-
     private final UserTokenService userTokenService;
 
     private final BanService banService;
@@ -46,10 +43,9 @@ public class UserManager implements UserService, UserDetailsService {
     @Value("${school.mail.enabled}")
     private Boolean isSchoolMailEnabled;
 
-    public UserManager(EmailService emailService, UserDao userDao, WhitelistedMailService whiteListedMailService,@Lazy UserTokenService userTokenService, @Lazy BanService banService, Frontend frontend) {
+    public UserManager(EmailService emailService, UserDao userDao, @Lazy UserTokenService userTokenService, @Lazy BanService banService, Frontend frontend) {
         this.emailService = emailService;
         this.userDao = userDao;
-        this.whiteListedMailService = whiteListedMailService;
         this.userTokenService = userTokenService;
         this.banService = banService;
         this.frontend = frontend;
@@ -61,32 +57,25 @@ public class UserManager implements UserService, UserDetailsService {
         schoolMail = User.normalizeSchoolMail(schoolMail);
 
         if(!isSchoolMailAllowed(schoolMail)){
-            return new ErrorResult(Messages.invalidSchoolMail);
+            return new ErrorResult(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL);
         }
-
-        /*
-        if(CheckIfMailCorrect(schoolMail)){
-            return new ErrorResult(Messages.invalidSchoolMail);
-        }
-
-         */
 
         // Bans first: a banned person or address gets no mail (ticket 08).
         if (banService.isIpAddressBanned(ipAddress)) {
-            return new ErrorResult(Messages.ipBanned);
+            return new ErrorResult(Messages.ipBanned, ErrorCodes.BANNED);
         }
 
         if(!CheckIfMaxTokenCountReachedByIp(ipAddress).isSuccess()){
-            return new ErrorResult(Messages.maxTokenCountReachedByIp);
+            return new ErrorResult(Messages.maxTokenCountReachedByIp, ErrorCodes.RATE_LIMITED);
         }
 
         if (!CheckIfMaxTokenCountReachedBySchoolMail(schoolMail).isSuccess()) {
-            return new ErrorResult(Messages.maxTokenCountReachedByUser);
+            return new ErrorResult(Messages.maxTokenCountReachedByUser, ErrorCodes.RATE_LIMITED);
         }
 
         // Only the message: the ban record names the moderator who made it.
         if (banService.isUserBanned(schoolMail).isSuccess()) {
-            return new ErrorResult(Messages.userIsBanned);
+            return new ErrorResult(Messages.userIsBanned, ErrorCodes.BANNED);
         }
 
 
@@ -100,18 +89,14 @@ public class UserManager implements UserService, UserDetailsService {
                 "<h1>SKY LAB YıldızPlace Katılım Bağlantısı</h1>\n" +
                 "<p>Aşağıdaki butona tıklayarak etkinliğimize katılabilir ve topluluğumuzun renkli dünyasına adım atabilirsiniz. Her birinizin katkısı bizim için önemli!</p>\n" +
                 "<a href=\""+link+"\" target=_blank style=\"display:inline-block;background-color:#fd4509;color:#fff;text-decoration:none;font-size:16px;margin-bottom:6px;padding:15px 30px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75)\">Katılmak için Tıkla</a>\n" +
-                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\""+link+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimse ile paylaşmayınız.<b></b></p>\n" +
+                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\""+link+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimseyle paylaşmayınız.</b></p>\n" +
                 "</div>\n" +
                 "</body>";
-         var mailResult = emailService.sendMail(schoolMail, "YıldızPlace Giriş Bağlantısı", body);
-         if (!mailResult.isSuccess()) {
-             return mailResult;
-         }
-
-        /*
-        var userToken = new UserToken().builder().token(token).user(user).build();
-        userTokenService.addToken(userToken);
-         */
+        // No link row when the mail did not go: the hourly limits count only mailed links.
+        var mailResult = emailService.sendMail(schoolMail, "YıldızPlace Giriş Bağlantısı", body);
+        if (!mailResult.isSuccess()) {
+            return mailResult;
+        }
 
         UserToken userToken = new UserToken().builder()
                 .tokenHash(TokenHashes.sha256Hex(token))
@@ -132,27 +117,28 @@ public class UserManager implements UserService, UserDetailsService {
     public DataResult<User> logInWithLink(String linkToken, String ipAddress) {
         // Before the link is used, so it still works from another address while it lasts.
         if (banService.isIpAddressBanned(ipAddress)) {
-            return new ErrorDataResult<>(Messages.ipBanned);
+            return new ErrorDataResult<>(Messages.ipBanned, ErrorCodes.BANNED);
         }
 
         var linkResult = userTokenService.useLoginLink(linkToken);
 
         if (!linkResult.isSuccess()) {
-            return new ErrorDataResult<>(linkResult.getMessage());
+            return new ErrorDataResult<>(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
         }
 
+        // The account went away after the link was mailed (retention): the link is no good either.
         var userResult = getUserById(linkResult.getData().getUserId());
         if (!userResult.isSuccess()) {
-            return new ErrorDataResult<>(userResult.getMessage());
+            return new ErrorDataResult<>(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
         }
 
         if(!isSchoolMailAllowed(userResult.getData().getSchoolMail())){
-            return new ErrorDataResult<>(Messages.invalidSchoolMail);
+            return new ErrorDataResult<>(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL);
         }
 
         // A link mailed before the ban does not log in after it.
         if (banService.isUserIdBanned(userResult.getData().getId())) {
-            return new ErrorDataResult<>(Messages.userIsBanned);
+            return new ErrorDataResult<>(Messages.userIsBanned, ErrorCodes.BANNED);
         }
 
         return new SuccessDataResult<>(userResult.getData(), Messages.loginSuccess);
@@ -177,14 +163,6 @@ public class UserManager implements UserService, UserDetailsService {
             addUser(user);
         }
         return user;
-    }
-
-    private boolean CheckIfMailCorrect(String schoolMail) {
-
-        if(schoolMail.contains("@std.yildiz.edu.tr") || whiteListedMailService.existsByMail(schoolMail).isSuccess()){
-            return false;
-        }
-        return true;
     }
 
     private Result CheckIfMaxTokenCountReachedBySchoolMail(String schoolMail) {

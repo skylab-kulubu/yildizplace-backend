@@ -48,6 +48,7 @@ class ExpiredLoginLinkTests {
 		openLink(mockMvc, link)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("login_link_invalid"))
 				.andExpect(cookie().doesNotExist("user_token"));
 	}
 

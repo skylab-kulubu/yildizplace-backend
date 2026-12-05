@@ -15,6 +15,10 @@ public class ErrorDataResult<T> extends DataResult<T> {
 		super(null, false, message);
 	}
 	
+	public ErrorDataResult(String message, String code) {
+		super(null, false, message, code);
+	}
+
 	public ErrorDataResult() {
 		super(null, false);
 	}

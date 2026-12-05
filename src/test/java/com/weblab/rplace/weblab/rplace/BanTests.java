@@ -75,6 +75,7 @@ class BanTests {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value(USER_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"))
 				.andExpect(cookie().maxAge("user_token", 0));
 		assertThat(sessionsOf("yasak.oturum@std.yildiz.edu.tr")).isZero();
 		// The board stays public.
@@ -91,6 +92,7 @@ class BanTests {
 		openLink(mockMvc, link)
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value(USER_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"))
 				.andExpect(cookie().doesNotExist("user_token"));
 	}
 
@@ -113,7 +115,8 @@ class BanTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"schoolMail\":\"yasak.ipkayit@std.yildiz.edu.tr\"}"))
 				.andExpect(jsonPath("$.success").value(false))
-				.andExpect(jsonPath("$.message").value(IP_BANNED));
+				.andExpect(jsonPath("$.message").value(IP_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"));
 	}
 
 	@Test
@@ -124,6 +127,7 @@ class BanTests {
 		mockMvc.perform(post("/api/users/login").param("token", link).with(TraefikProxy.forwarding("203.0.113.11")))
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value(IP_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"))
 				.andExpect(cookie().doesNotExist("user_token"));
 	}
 
@@ -143,7 +147,8 @@ class BanTests {
 
 		PlaceApi.placeAPixelWith(mockMvc, user, "203.0.113.13")
 				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.message").value(IP_BANNED));
+				.andExpect(jsonPath("$.message").value(IP_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"));
 		PlaceApi.placeAPixelWith(mockMvc, user, "198.51.100.1").andExpect(status().isOk());
 	}
 
@@ -172,7 +177,8 @@ class BanTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"schoolMail\":\"yasak.sahte@std.yildiz.edu.tr\"}"))
 				.andExpect(jsonPath("$.success").value(false))
-				.andExpect(jsonPath("$.message").value(IP_BANNED));
+				.andExpect(jsonPath("$.message").value(IP_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"));
 	}
 
 	@Test
@@ -183,7 +189,8 @@ class BanTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"schoolMail\":\"yasak.dogrudan@std.yildiz.edu.tr\"}"))
 				.andExpect(jsonPath("$.success").value(false))
-				.andExpect(jsonPath("$.message").value(IP_BANNED));
+				.andExpect(jsonPath("$.message").value(IP_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"));
 	}
 
 	@Test
