@@ -14,9 +14,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class ClientIpTests {
 
-	private static final String TRAEFIK = "10.0.1.4";
+	private static final String TRAEFIK = "172.20.0.4";
 
-	private final ClientIp clientIp = new ClientIp("10.0.1.0/24");
+	private final ClientIp clientIp = new ClientIp("172.20.0.0/24");
 
 	@Test
 	void withoutAProxyThePeerIsTheClient() {
@@ -40,7 +40,7 @@ class ClientIpTests {
 
 	@Test
 	void proxiesOnTheRightAreSkipped() {
-		assertThat(clientIp.of(request(TRAEFIK, "192.0.2.66, 203.0.113.10, 10.0.1.9"))).isEqualTo("203.0.113.10");
+		assertThat(clientIp.of(request(TRAEFIK, "192.0.2.66, 203.0.113.10, 172.20.0.9"))).isEqualTo("203.0.113.10");
 	}
 
 	@Test
@@ -50,7 +50,7 @@ class ClientIpTests {
 
 	@Test
 	void aChainOfOnlyProxiesOrNothingFallsBackToThePeer() {
-		assertThat(clientIp.of(request(TRAEFIK, "10.0.1.9"))).isEqualTo(TRAEFIK);
+		assertThat(clientIp.of(request(TRAEFIK, "172.20.0.9"))).isEqualTo(TRAEFIK);
 		assertThat(clientIp.of(request(TRAEFIK, " , "))).isEqualTo(TRAEFIK);
 		assertThat(clientIp.of(request(TRAEFIK))).isEqualTo(TRAEFIK);
 	}
@@ -81,12 +81,12 @@ class ClientIpTests {
 
 	@Test
 	void anIpv4MappedPeerInTheRangeIsTheProxy() {
-		assertThat(clientIp.of(request("::ffff:10.0.1.4", "203.0.113.10"))).isEqualTo("203.0.113.10");
+		assertThat(clientIp.of(request("::ffff:172.20.0.4", "203.0.113.10"))).isEqualTo("203.0.113.10");
 	}
 
 	@Test
 	void rangesAreCidrsOrSingleAddresses() {
-		ClientIp several = new ClientIp(" 10.0.1.0/24 , 172.18.0.5, fd00::/8 ");
+		ClientIp several = new ClientIp(" 172.20.0.0/24 , 172.18.0.5, fd00::/8 ");
 
 		assertThat(several.of(request("172.18.0.5", "203.0.113.10"))).isEqualTo("203.0.113.10");
 		assertThat(several.of(request("172.18.0.6", "203.0.113.10"))).isEqualTo("172.18.0.6");
@@ -95,20 +95,32 @@ class ClientIpTests {
 	}
 
 	@Test
-	void aBlankSettingMeansTheDefault() {
-		ClientIp blank = new ClientIp("  ");
+	void anUnsetOrBlankSettingStopsTheApplicationAndNamesIt() {
+		assertThatThrownBy(() -> new ClientIp(null)).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("PLACE_TRUSTED_PROXY_RANGES");
+		assertThatThrownBy(() -> new ClientIp("")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("PLACE_TRUSTED_PROXY_RANGES");
+		assertThatThrownBy(() -> new ClientIp("  ")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("PLACE_TRUSTED_PROXY_RANGES");
+		assertThatThrownBy(() -> new ClientIp(" , ")).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("PLACE_TRUSTED_PROXY_RANGES");
+	}
 
-		assertThat(blank.trustedProxies()).isEqualTo(ClientIp.DEFAULT_TRUSTED_PROXY_RANGES);
-		assertThat(blank.of(request(TRAEFIK, "203.0.113.10"))).isEqualTo("203.0.113.10");
+	@Test
+	void aSetValueIsReadAsWritten() {
+		ClientIp set = new ClientIp(" 172.20.0.0/24 ");
+
+		assertThat(set.trustedProxies()).isEqualTo("172.20.0.0/24");
+		assertThat(set.of(request(TRAEFIK, "203.0.113.10"))).isEqualTo("203.0.113.10");
 	}
 
 	@Test
 	void aTypoStopsTheApplicationInsteadOfBeingSkipped() {
-		assertThatThrownBy(() -> new ClientIp("10.0.1.0/24, 10.0.1.0/33")).isInstanceOf(IllegalArgumentException.class)
+		assertThatThrownBy(() -> new ClientIp("172.20.0.0/24, 172.20.0.0/33")).isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("PLACE_TRUSTED_PROXY_RANGES");
 		assertThatThrownBy(() -> new ClientIp("traefik")).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ClientIp("10.0.1.0/x")).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> new ClientIp("10.0.1/24")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ClientIp("172.20.0.0/x")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new ClientIp("172.20.0/24")).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	private static MockHttpServletRequest request(String peer, String... forwardedFor) {

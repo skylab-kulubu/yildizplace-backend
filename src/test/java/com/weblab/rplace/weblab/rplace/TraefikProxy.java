@@ -3,13 +3,13 @@ package com.weblab.rplace.weblab.rplace;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
- * A request as it reaches Place in production: from Traefik's address on the
- * Dokploy overlay network (inside the default PLACE_TRUSTED_PROXY_RANGES,
- * 10.0.1.0/24), carrying the X-Forwarded-For chain Traefik passed on.
+ * A request as it reaches Place in production: from the reverse proxy's address
+ * (inside PLACE_TRUSTED_PROXY_RANGES, set in application-test.properties),
+ * carrying the X-Forwarded-For chain the proxy passed on.
  */
 final class TraefikProxy {
 
-	static final String ADDRESS = "10.0.1.4";
+	static final String ADDRESS = "172.20.0.4";
 
 	private TraefikProxy() {
 	}
