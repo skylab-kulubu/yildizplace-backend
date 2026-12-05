@@ -71,8 +71,11 @@ public class Messages {
     public static String finalPixelColorsRetrieved = "Final piksel renkleri getirildi!";
     public static String finalPixelNotFound = "Final piksel bulunamadı!";
     public static String finalPixelRetrieved = "Final piksel getirildi!";
+<<<<<<< HEAD
     public static String finalPixelsReplaced = "Final resim yüklendi!";
     public static String finalPixelsInvalid = "Final resim yüklenmedi:";
+=======
+>>>>>>> origin/main
     public static String pixelNotFound = "Piksel bulunamadı!";
     public static String tokenUsed = "Token kullanıldı!";
     public static String unixTimeListed = "Unix zamanları listelendi!";
