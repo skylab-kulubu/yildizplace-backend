@@ -36,18 +36,20 @@ docker pull ghcr.io/skylab-kulubu/yildizplace-backend:production
 
 | Etiket | Anlamı |
 |---|---|
-| `production` | Canlıda çalışan sürüm (`production` dalına her push'ta yeniden yazılır) |
-| `latest` | `main` dalının son hâli; canlıya henüz çıkmamış değişiklikleri de taşıyabilir |
-| `<commit SHA>` | O commit'ten derlenmiş, değişmeyen imaj (40 karakter, ör. `2001daacffe6168e2d01e5e3b27fb4bfe837150c`) |
+| `vX.Y.Z` | Bir yayın; değişmez (`main`'de bir kez derlenen imaja eklenir, yeniden derlenmez). İlk yayından sonra görünür |
+| `vX.Y`, `vX`, `latest` | O dizideki son yayın / son kararlı yayın |
+| `production` | Canlıda çalışan sürüm (`main`'de test edilmiş imajın aynısı, yeniden derlenmez) |
+| `sandbox` | `main` dalının son hâli; canlıya henüz çıkmamış değişiklikleri de taşıyabilir |
+| `sha-<7>` | Tek bir commit'in imajı (ör. `sha-2001daa`) |
 
-İmaj `linux/amd64`'tür. Uygulama yalnız Postgres ve bir SMTP sunucusu ister. Bu ikisini (Postgres 17, sahte SMTP olarak Mailpit) ve imajı birlikte açan örnek [`examples/docker-compose.yml`](examples/docker-compose.yml)'dadır:
+İmaj iki platformludur (`linux/amd64`, `linux/arm64`). Sürümler SemVer'dir; her yayın bir `vX.Y.Z` GitHub Release'idir ve değişiklik notu oradadır (ADR 0103). Uygulama yalnız Postgres ve bir SMTP sunucusu ister. Bu ikisini (Postgres 17, sahte SMTP olarak Mailpit) ve imajı birlikte açan örnek [`examples/docker-compose.yml`](examples/docker-compose.yml)'dadır:
 
 ```sh
 POSTGRES_PASSWORD=yerel-bir-parola docker compose -f examples/docker-compose.yml up
 ```
 
 - API: `http://localhost:8080`, giden mailler: `http://localhost:8025` (Mailpit).
-- Başka bir etiket için: `PLACE_IMAGE_TAG=latest`.
+- Başka bir etiket için: `PLACE_IMAGE_TAG=sandbox` (ya da bir `vX.Y.Z`).
 - Şema açılışta Hibernate ile kurulur (`spring.jpa.hibernate.ddl-auto=update`); ayrı bir göç adımı yoktur.
 
 Tek konteynerle, var olan bir Postgres ve SMTP sunucusuna karşı:
@@ -415,15 +417,19 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 
 ## CI
 
-Tek iş akışı: [`.github/workflows/ghcr.yml`](.github/workflows/ghcr.yml). Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda iki iş koşar.
+Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır. Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda üç iş koşar.
 
 - **`test`:** JDK 21 (Temurin) ile `mvn -B verify` (Testcontainers, runner'ın Docker'ında). Ayrıca `examples/docker-compose.yml`'nin sözdizimi `docker compose config -q` ile denetlenir.
-- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar). Yalnız push'ta, yoklanan imaj GHCR'ye gönderilir.
+- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar). İmaj buradan GHCR'ye gönderilmez.
+- **`gate`:** iki işin de geçtiğini denetler; `ghcr.yml` `main`'de aynı ağacın bu işini arar.
+
+Öbür iş akışları e-skylab'ın ortak iş akışlarını (ADR 0103) tam commit SHA'sıyla sabitlenmiş olarak çağırır: [`ghcr.yml`](.github/workflows/ghcr.yml) imajı yayımlar, [`surum.yml`](.github/workflows/surum.yml) sürüm etiketlerini ekler, [`pr.yml`](.github/workflows/pr.yml) PR başlığını (Conventional Commits) denetler, [`tarama.yml`](.github/workflows/tarama.yml) `production` ve `latest`'i haftada bir Trivy ile tarar.
 
 ## Dağıtım
 
-- **`main`'e push:** `ghcr.io/skylab-kulubu/yildizplace-backend:latest` ve `:<sha>`. Canlıya dokunmaz.
-- **`production`'a push:** `:production` ve `:<sha>`; ardından `DOKPLOY_DEPLOY_HOOK` repo sırrı tanımlıysa Dokploy deploy webhook'u çağrılır (tanımlı değilse adım atlanır).
+- **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sandbox` ve `:sha-<7>`. Canlıya dokunmaz.
+- **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir); ardından `DOKPLOY_DEPLOY_HOOK` repo sırrı tanımlıysa Dokploy deploy webhook'u çağrılır.
+- **Sürüm:** yayından sonra `vX.Y.Z` GitHub Release'i açılır; `surum.yml` aynı imaja `vX.Y.Z` (ve `vX.Y`, `vX`, `latest`) ekler, derlemez. Not ve sürüm Conventional Commits PR başlıklarından hesaplanır.
 - Yayın, `main`'den `production`'a tek bir squash PR ile yapılır. Place'in sandbox ortamı yoktur.
 - Uygulama etkinlik uygulamalarının ayrı Dokploy projesinde çalışır (ADR-0057); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).
 
