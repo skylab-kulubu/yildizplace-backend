@@ -43,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -340,6 +341,7 @@ class EskylabLoginTests {
 
 		mockMvc.perform(get("/api/users/logout").cookie(session))
 				.andExpect(status().isOk())
+				.andExpect(header().string("Deprecation", "true"))
 				.andExpect(cookie().maxAge("user_token", 0))
 				.andExpect(cookie().maxAge("isAdmin", 0));
 

@@ -58,7 +58,7 @@ public class SecurityConfig{
 
                                .requestMatchers("/api/pixelLogs/**").hasAnyRole("ADMIN", "MODERATOR")
 
-                               .requestMatchers("/api/auth/mode").permitAll()
+                               .requestMatchers("/api/auth/mode", "/api/auth/session").permitAll()
                                .requestMatchers("/api/auth/eskylab/login", "/api/auth/eskylab/callback").permitAll()
                                .requestMatchers(TokenAuthFilter.ESKYLAB_LOGOUT).permitAll()
 
@@ -76,6 +76,8 @@ public class SecurityConfig{
                                .requestMatchers("/rplace/**").permitAll()
 
                                .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                               // Served on the management port only (MANAGEMENT_SERVER_PORT); the API port has no such path.
+                               .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
 
                                .anyRequest().authenticated()
 

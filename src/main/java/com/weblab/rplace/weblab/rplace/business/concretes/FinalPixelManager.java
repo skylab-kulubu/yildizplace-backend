@@ -22,7 +22,7 @@ public class FinalPixelManager implements FinalPixelService {
     public DataResult<FinalPixel> getFinalPixelByXAndY(int x, int y) {
         var finalPixel = finalPixelDao.findByXAndY(x, y);
         if (finalPixel.isEmpty()) {
-            return new ErrorDataResult<>(null, Messages.finalPixelNotFound);
+            return new ErrorDataResult<>(Messages.finalPixelNotFound);
         }
         return new SuccessDataResult<>(finalPixel.get(), Messages.finalPixelRetrieved);
     }
