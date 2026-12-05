@@ -109,7 +109,9 @@ class BanTests {
 
 	@Test
 	void aBannedUserCannotAskForALink() throws Exception {
-		banUser(moderator("yasak.moderator6@std.yildiz.edu.tr"), "yasak.kayit@std.yildiz.edu.tr");
+		eskylabSession("yasak.kayit@std.yildiz.edu.tr");
+		banUser(moderator("yasak.moderator6@std.yildiz.edu.tr"), "yasak.kayit@std.yildiz.edu.tr")
+				.andExpect(jsonPath("$.success").value(true));
 
 		mockMvc.perform(post("/api/users/register")
 						.contentType(MediaType.APPLICATION_JSON)
