@@ -347,14 +347,6 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 - Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
 - `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
 
-#### Metrikler
-
-Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERVER_PORT` (varsayılan `8081`) üzerinde `GET /actuator/prometheus`. Traefik yalnız API portunu yönlendirir, metrikler Docker ağının içinde kalır (core'un `/v1/metrics`'i gibi); API portunda bu yol `404`'tür, actuator'ın başka hiçbir ucu açık değildir.
-
-- Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
-- Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
-- `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
-
 #### Bakım
 
 `PLACE_MAINTENANCE_ENABLED=true` (varsayılan) iken 15 dakikada bir: süresi geçmiş ama bir daha kullanılmamış yetkili oturumlar ve 10 dakikada dönülmemiş e-skylab girişleri silinir, düz kalmış giriş değerleri özetlenir. Normal oturumların sunucuda bitişi olmadığı için durur; kullanılmış ve süresi geçmiş bağlantılar saatlik sınırlar onları saydığı için durur.
@@ -444,11 +436,8 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `EskylabLoginModeTests` | e-skylab girişinin her modda açık olduğu |
 | `LoginRefusalCodeTests` | Mail girişinin her reddindeki `code` (okul dışı adres, saatlik sınır, bilinmeyen bağlantı) |
 | `MailNotSentTests` | SMTP'ye ulaşılamayınca `mail_not_sent`, adressiz `ERROR` logu, `place_mail_send_total{result="failed"}` ve sayılmayan bağlantı |
-<<<<<<< HEAD
 | `FinalPixelTests` | Final resmin yüklenmesi (yerine geçme, bozuk hücrede hiçbir şeyin değişmemesi), özet, piksel konunca final rengi |
 | `OpenApiTests` | `/v3/api-docs`'un herkese açık olduğu; Swagger arayüzünün olmadığı |
-=======
->>>>>>> origin/main
 | `MetricsPortTests` | Metriklerin yalnız yönetim portunda olduğu; actuator'ın başka ucunun kapalı olduğu |
 | `EskylabLoginNotConfiguredTests` | Ayarlar eksikken uçların `503` döndüğü |
 | `PlaceRolesTests` | Yetkilerin yalnız Keycloak rollerinden geldiği (veritabanındaki roller, mail oturumları ve eski oturumlar yetkisiz; moderatör uçlarının kapısı; yetkili oturumun 8 saatte bitip silinmesi; çerez ömürleri; piksel beklemesi; kaldırılan uçlar) |

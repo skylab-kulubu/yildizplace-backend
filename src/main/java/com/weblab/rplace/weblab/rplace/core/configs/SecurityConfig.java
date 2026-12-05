@@ -59,12 +59,9 @@ public class SecurityConfig{
 
                                .requestMatchers("/api/pixelLogs/**").hasAnyRole("ADMIN", "MODERATOR")
 
-<<<<<<< HEAD
                                .requestMatchers(HttpMethod.GET, "/api/finalPixels/summary").hasAnyRole("ADMIN", "MODERATOR")
                                .requestMatchers(HttpMethod.PUT, "/api/finalPixels").hasRole("ADMIN")
 
-=======
->>>>>>> origin/main
                                .requestMatchers("/api/auth/mode", "/api/auth/session").permitAll()
                                .requestMatchers("/api/auth/eskylab/login", "/api/auth/eskylab/callback").permitAll()
                                .requestMatchers(TokenAuthFilter.ESKYLAB_LOGOUT).permitAll()
@@ -83,11 +80,8 @@ public class SecurityConfig{
                                .requestMatchers("/rplace/**").permitAll()
 
                                .requestMatchers(HttpMethod.GET, "/health").permitAll()
-<<<<<<< HEAD
                                // The API description (OpenAPI 3, springdoc) for the platform's API documentation page.
                                .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**").permitAll()
-=======
->>>>>>> origin/main
                                // Served on the management port only (MANAGEMENT_SERVER_PORT); the API port has no such path.
                                .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
 

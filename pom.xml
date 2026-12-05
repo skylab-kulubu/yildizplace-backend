@@ -66,15 +66,12 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
-<<<<<<< HEAD
 		<!-- The API description (OpenAPI 3) at /v3/api-docs; the starter without Swagger UI -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
 			<version>${springdoc.version}</version>
 		</dependency>
-=======
->>>>>>> origin/main
 
 
 		<dependency>
