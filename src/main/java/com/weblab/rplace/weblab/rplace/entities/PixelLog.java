@@ -25,9 +25,6 @@ public class PixelLog {
     @JoinColumn(name = "pixel_id")
     private Pixel pixel;
 
-    //@Column(name = "old_color")
-    //private String oldColor;
-
     @Column(name = "new_color")
     private String newColor;
 

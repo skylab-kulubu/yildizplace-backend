@@ -15,8 +15,6 @@ public interface WhitelistedMailDao extends JpaRepository<WhitelistedMail, Integ
 
     boolean existsByMailIgnoreCaseAndRevokedAtIsNullAndIdNot(String mail, int id);
 
-    boolean existsByMailIgnoreCase(String mail);
-
     List<WhitelistedMail> findAllByRevokedAtIsNullOrderByIdAsc();
 
     List<WhitelistedMail> findAllByRevokedAtIsNotNullOrderByIdAsc();

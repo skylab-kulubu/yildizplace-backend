@@ -27,5 +27,8 @@ public interface PixelService  {
 	DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress);
 
 	DataResult<Pixel> addProtectedPixel(ProtectedPixelRequestDto protectedPixelRequestDto, String ipAddress);
+
+	// One of the palette's colours, in any of the spellings the canvas accepts.
+	boolean isAllowedColor(String color);
 }
 
