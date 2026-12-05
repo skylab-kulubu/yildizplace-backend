@@ -250,6 +250,9 @@ class PlaceRolesTests {
 				.andExpect(cookie().maxAge("isAdmin", 0));
 		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/admin/bans?page=2")
 				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/?sso=no_place_role"));
+		// A silent login for the admin pages lands the same way.
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/admin", "prompt", "none")
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/?sso=no_place_role"));
 		// Only the admin pages: /administration is another page.
 		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/administration")
 				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/administration"));

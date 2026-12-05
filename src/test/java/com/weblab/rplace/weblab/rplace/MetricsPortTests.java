@@ -1,5 +1,6 @@
 package com.weblab.rplace.weblab.rplace;
 
+import com.weblab.rplace.weblab.rplace.core.configs.ManagementPortGuard;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Place's metrics are Prometheus text on the management port (MANAGEMENT_SERVER_PORT, 8081 in
@@ -58,6 +60,15 @@ class MetricsPortTests {
 	void theManagementPortOpensNothingElse() throws Exception {
 		assertThat(get(managementPort, "/actuator/env").statusCode()).isIn(403, 404);
 		assertThat(get(managementPort, "/actuator/health").statusCode()).isIn(403, 404);
+	}
+
+	@Test
+	void theApplicationRefusesMetricsOnTheApiPort() {
+		assertThatThrownBy(() -> new ManagementPortGuard(8080, "8080")).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> new ManagementPortGuard(8080, "")).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> new ManagementPortGuard(8080, "sekiz")).isInstanceOf(IllegalStateException.class);
+		new ManagementPortGuard(8080, "8081");
+		new ManagementPortGuard(0, "0");
 	}
 
 	private HttpResponse<String> get(int port, String path) throws Exception {

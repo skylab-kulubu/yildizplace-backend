@@ -108,6 +108,18 @@ class BanTests {
 	}
 
 	@Test
+	void aBannedUserCannotAskForALink() throws Exception {
+		banUser(moderator("yasak.moderator6@std.yildiz.edu.tr"), "yasak.kayit@std.yildiz.edu.tr");
+
+		mockMvc.perform(post("/api/users/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"schoolMail\":\"yasak.kayit@std.yildiz.edu.tr\"}"))
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.message").value(USER_BANNED))
+				.andExpect(jsonPath("$.code").value("banned"));
+	}
+
+	@Test
 	void aBannedAddressCannotAskForALink() throws Exception {
 		banIp(moderator("yasak.moderator4@std.yildiz.edu.tr"), "203.0.113.10");
 

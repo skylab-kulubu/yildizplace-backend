@@ -83,7 +83,8 @@ jobs:
             if [ "$code" = 200 ]; then
               echo "GET /health -> 200"
               # Metrics on the management port only (README, "Metrikler").
-              curl -sf http://localhost:8081/actuator/prometheus | grep -q '^place_mail_send_total{result="failed"}'
+              # The management port opens just after the API port.
+              curl -sf --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8081/actuator/prometheus | grep -q '^place_mail_send_total{result="failed"}'
               echo "GET :8081/actuator/prometheus -> place_mail_send_total"
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/prometheus)" = 404
               echo "GET :8080/actuator/prometheus -> 404"
