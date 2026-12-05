@@ -339,6 +339,8 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir (ADR 0060): `mail` (varsayılan;
 
 Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERVER_PORT` (varsayılan `8081`) üzerinde `GET /actuator/prometheus`. Traefik yalnız API portunu yönlendirir, metrikler Docker ağının içinde kalır (core'un `/v1/metrics`'i gibi); API portunda bu yol `404`'tür, actuator'ın başka hiçbir ucu açık değildir.
 
+- Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
+- Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
 - `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
 
 #### Bakım
