@@ -20,6 +20,8 @@
 		<greenmail.version>2.1.8</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
 		<oauth2-oidc-sdk.version>11.38.2</oauth2-oidc-sdk.version>
+		<!-- springdoc 2.6 is the line for Spring Boot 3.3 -->
+		<springdoc.version>2.6.0</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -63,6 +65,12 @@
 		<dependency>
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
+		</dependency>
+		<!-- The API description (OpenAPI 3) at /v3/api-docs; the starter without Swagger UI -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+			<version>${springdoc.version}</version>
 		</dependency>
 
 

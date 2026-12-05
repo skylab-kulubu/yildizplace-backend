@@ -63,8 +63,6 @@ public class Messages {
     public static String whitelistLifecycleInvalid = "Geçersiz liste filtresi! current, revoked ya da all olmalı.";
     public static String logoutSuccess = "Çıkış başarılı!";
     public static String sessionEnded = "Oturumunuzun süresi doldu! Lütfen yeniden giriş yapınız!";
-    public static String whitelistedMailAdded = "Whitelisted mail başarıyla eklendi!";
-    public static String whitelistedMailAlreadyExists = "Bu mail zaten whitelisted!";
     public static String whitelistedMailExists = "Bu mail whitelisted!";
     public static String whitelistedMailDoesNotExist = "Bu mail whitelisted değil!";
     public static String pixelMustBeInsideCanvas = "Piksel tablo sınırları dışında olamaz!";
@@ -73,6 +71,8 @@ public class Messages {
     public static String finalPixelColorsRetrieved = "Final piksel renkleri getirildi!";
     public static String finalPixelNotFound = "Final piksel bulunamadı!";
     public static String finalPixelRetrieved = "Final piksel getirildi!";
+    public static String finalPixelsReplaced = "Final resim yüklendi!";
+    public static String finalPixelsInvalid = "Final resim yüklenmedi:";
     public static String pixelNotFound = "Piksel bulunamadı!";
     public static String tokenUsed = "Token kullanıldı!";
     public static String unixTimeListed = "Unix zamanları listelendi!";

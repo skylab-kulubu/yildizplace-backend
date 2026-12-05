@@ -21,6 +21,8 @@ import io.github.bucket4j.Bucket;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.SneakyThrows;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PixelManager implements PixelService {
+
+	private static final Logger log = LoggerFactory.getLogger(PixelManager.class);
 
 	private final PixelDao pixelDao;
 
@@ -153,7 +157,11 @@ public class PixelManager implements PixelService {
 				return new ErrorDataResult(finalPixelResult.getMessage());
 			}
 
+			// A cell nobody has painted yet has no row: it gets one, in the final colour.
 			var pixelToChange = pixelDao.findByXAndY(pixel.getX(), pixel.getY());
+			if (pixelToChange == null) {
+				pixelToChange = Pixel.builder().x(pixel.getX()).y(pixel.getY()).build();
+			}
 
 			pixelToChange.setColor(finalPixelResult.getData().getColor());
 
@@ -221,19 +229,14 @@ public class PixelManager implements PixelService {
 
 	}
 
+	@Override
+	public boolean isAllowedColor(String color) {
+		return color != null && CheckIfColorsCorrect(Pixel.builder().color(color).build());
+	}
+
 	private boolean CheckIfColorsCorrect(Pixel pixel){
 
 		List<String> colorsToCheck = Arrays.asList(
-				/*
-				"0xfca5a5", "fca5a5",
-				"0xfde047", "fde047",
-				"0x86efac", "86efac",
-				"0x93c5fd", "93c5fd",
-				"0xa5b4fc", "a5b4fc",
-				"0xd8b4fe", "d8b4fe",
-				"0xf9a8d4", "f9a8d4",
-				*/
-
 				"0x6d001a", "6d001a",
 				"0xbe0039", "be0039",
 				"0xff4500", "ff4500",
@@ -391,7 +394,7 @@ public class PixelManager implements PixelService {
 		DecryptedResult decrypted = decryptedCoord(protectedPixelRequestDto.getNumber());
 		if (!decrypted.isValid()){
 
-			System.out.println("Decryption failed for number: " + protectedPixelRequestDto.getNumber());
+			log.debug("addProtectedPixel: the number did not decrypt to a cell");
 
 			return new ErrorDataResult<>(Messages.invalidOrExpiredRequest);
 		}

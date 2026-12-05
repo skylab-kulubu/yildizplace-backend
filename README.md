@@ -192,13 +192,14 @@ src/main/resources/
 
 ## API
 
-Bütün uçlar `/api/` altındadır (platformun `/v1` düzenine geçmedi); servis hesabıyla çağrılan bir uç ve OpenAPI dosyası yoktur. Platformun ortak API belge sayfası (Scalar, `api.yildizskylab.com` kökünde) hazırlanıyor; Place bu sayfaya henüz girmedi.
+Bütün uçlar `/api/` altındadır (platformun `/v1` düzenine geçmedi); servis hesabıyla çağrılan bir uç yoktur. API tanımı (OpenAPI 3) denetleyicilerden üretilir ve herkese açıktır: `GET /v3/api-docs` (springdoc; Swagger arayüzü yok). Platformun ortak API belge sayfası (Scalar, `api.yildizskylab.com` kökünde) bu adresi kaynak olarak ekleyebilir.
 
-Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" her oturumdur; "mod" `ROLE_MODERATOR` ya da `ROLE_ADMIN` ister.
+Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" her oturumdur; "mod" `ROLE_MODERATOR` ya da `ROLE_ADMIN` ister; "admin" yalnız `ROLE_ADMIN`.
 
 | Uç | Erişim | Ne |
 |---|---|---|
 | `GET /health` | herkese açık | Sağlık: veritabanı yoklaması, `200`/`503` ([Ayakta mı?](#ayakta-mı)) |
+| `GET /v3/api-docs` | herkese açık | API tanımı (OpenAPI 3) |
 | `GET /api/auth/mode` | herkese açık | Giriş modu: `{"mode":"mail","adminLogin":"eskylab"}` |
 | `GET /api/auth/session` | herkese açık | Bu tarayıcının oturumu: `{"loggedIn":false}` ya da `loggedIn`, `schoolMail`, `source` (`mail`/`eskylab`), `role` (`user`/`moderator`/`admin`), `endsAt` (yalnız yetkili oturumda) |
 | `POST /api/users/register` | herkese açık | Mail girişi: bağlantı iste (`{"schoolMail":"..."}`) |
@@ -212,7 +213,10 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 | `GET /api/pixels/getUnixTime` | herkese açık | Sunucu saati |
 | `POST /api/userTokens/extendToken` | kullanıcı | Turnstile doğrulamasıyla 90 saniyelik piksel penceresi açar |
 | `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir; yetkili oturum beklemez) |
-| `POST /api/pixels/addPixel`, `fill`, `bringBackPixels` | mod | Doğrudan piksel, alan doldurma, geri getirme |
+| `POST /api/pixels/addPixel` | mod | Doğrudan piksel (bekleme yok) |
+| `POST /api/pixels/fill`, `bringBackPixels` | admin | Alan doldurma, alanı önceki hâline getirme (tuval geneli) |
+| `PUT /api/finalPixels` | admin | Final resmi yükle (bütün liste, eskisinin yerine; aşağıda "Final resim") |
+| `GET /api/finalPixels/summary` | mod | Final resim kipi açık mı, kaç hücre, tuvalde kaç hücre |
 | `GET /api/pixels/getBoard`, `getByXAndY` | mod | Tuval ve tek piksel |
 | `GET /api/pixelLogs/**` | mod | Piksel kayıtları (piksel, adres, okul adresi, koordinat, tarih aralığına göre) |
 | `GET /api/userTokens/getAll`, `getUserToken` | mod | Oturum kayıtları (özet ve Turnstile cevabı gösterilmez) |
@@ -284,7 +288,7 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
 | `SCHOOL_MAIL_ENABLED` | hayır | `true` | Yalnız `@std.yildiz.edu.tr` adresleri giriş yapıp piksel koyabilir |
-| `FINAL_PIXEL_ENABLED` | hayır | `false` | Final piksellerini açar |
+| `FINAL_PIXEL_ENABLED` | hayır | `false` | Final resim kipi: konan her piksel hücrenin final rengini alır (aşağıda "Final resim") |
 | `SPRING_PROFILES_ACTIVE` | hayır | | `dev`: `http://localhost:3000` kökenini ekler (`application-dev.properties`). Production'da verilmez |
 
 ### Giriş
@@ -333,7 +337,7 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir (ADR 0060): `mail` (varsayılan;
 
 #### Whitelist
 
-`whitelisted_mails` kayıtları silinmez, iptal edilir ve geri yüklenir (ADR 0042): `revoked_at` ve `revoked_by_id` iptalin zamanını ve yapanını tutar; iptal edilmiş kayıt hemen sayılmaz olur. Ekleme ucu yoktur ve bugün hiçbir giriş listeyi okumaz. Moderatör ve admin uçları: `GET /api/whitelistedMails?lifecycle=current|revoked|all` (varsayılan `current`), `POST /api/whitelistedMails/{id}/revoke`, `POST /api/whitelistedMails/{id}/restore` (ikisi de tekrarlanınca değişiklik yapmaz; aynı adresle etkin başka bir kayıt varken geri yükleme `409`, bilinmeyen kayıt `404`).
+`whitelisted_mails` kayıtları silinmez, iptal edilir ve geri yüklenir (ADR 0042): `revoked_at` ve `revoked_by_id` iptalin zamanını ve yapanını tutar; iptal edilmiş kayıt hemen sayılmaz olur. Ekleme ucu yoktur ve bugün hiçbir giriş listeyi okumaz: liste eski etkinliklerin (okul dışı misafirler) kaydıdır. Listenin yeniden giriş kapısı olup olmayacağı ayrı bir karardır. Moderatör ve admin uçları: `GET /api/whitelistedMails?lifecycle=current|revoked|all` (varsayılan `current`), `POST /api/whitelistedMails/{id}/revoke`, `POST /api/whitelistedMails/{id}/restore` (ikisi de tekrarlanınca değişiklik yapmaz; aynı adresle etkin başka bir kayıt varken geri yükleme `409`, bilinmeyen kayıt `404`).
 
 #### Metrikler
 
@@ -385,6 +389,14 @@ Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client ro
 - Yetkili oturumun `user_token` ve `isAdmin=true` çerezleri oturumla aynı ömürdedir (varsayılan 8 saat).
 - Diğer her oturum `ROLE_USER`'dır ve uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), yetkili oturumlardan önceki sürümlerde açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
 - Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin (3 saniye) atlanması oturumun rolüne bakar.
+- `place:moderator` kişileri ve pikselleri yönetir: yasaklar, denetim kaydı, piksel kayıtları ("bu pikseli kim koydu"), oturum kayıtları, whitelist, beklemesiz piksel. `place:admin` bunların hepsini ve tuvalin genelini değiştiren işleri yapar: alan doldurma (`fill`), alanı geri getirme (`bringBackPixels`), final resmi yükleme.
+
+#### Final resim
+
+`FINAL_PIXEL_ENABLED=true` iken konan her piksel, istenen renk ne olursa olsun, hücrenin `final_pixels`'teki rengini alır; resim oynandıkça ortaya çıkar. Final rengi olmayan hücreye bu kipte piksel konamaz.
+
+- Resmi admin yükler: `PUT /api/finalPixels` ve gövde `[{"x":0,"y":0,"color":"ff4500"}, ...]`. Liste eskisinin yerine geçer. Önce bütünüyle denetlenir (tuvalin içinde, paletteki bir renk, aynı hücre iki kez yok); bir hücre bozuksa `400` ve ilk bozuk hücreyi söyleyen mesaj döner, hiçbir şey değişmez. Yükleme denetim kaydına yazılır (`final_pixels_replaced`, hücre sayısıyla).
+- `GET /api/finalPixels/summary` (mod): `{"enabled":true,"count":160000,"canvasCells":160000}`.
 
 #### e-skylab ile giriş (BFF)
 
@@ -421,6 +433,8 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `EskylabLoginModeTests` | e-skylab girişinin her modda açık olduğu |
 | `LoginRefusalCodeTests` | Mail girişinin her reddindeki `code` (okul dışı adres, saatlik sınır, bilinmeyen bağlantı) |
 | `MailNotSentTests` | SMTP'ye ulaşılamayınca `mail_not_sent`, adressiz `ERROR` logu, `place_mail_send_total{result="failed"}` ve sayılmayan bağlantı |
+| `FinalPixelTests` | Final resmin yüklenmesi (yerine geçme, bozuk hücrede hiçbir şeyin değişmemesi), özet, piksel konunca final rengi |
+| `OpenApiTests` | `/v3/api-docs`'un herkese açık olduğu; Swagger arayüzünün olmadığı |
 | `MetricsPortTests` | Metriklerin yalnız yönetim portunda olduğu; actuator'ın başka ucunun kapalı olduğu |
 | `EskylabLoginNotConfiguredTests` | Ayarlar eksikken uçların `503` döndüğü |
 | `PlaceRolesTests` | Yetkilerin yalnız Keycloak rollerinden geldiği (veritabanındaki roller, mail oturumları ve eski oturumlar yetkisiz; moderatör uçlarının kapısı; yetkili oturumun 8 saatte bitip silinmesi; çerez ömürleri; piksel beklemesi; kaldırılan uçlar) |

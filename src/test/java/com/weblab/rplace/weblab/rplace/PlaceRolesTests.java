@@ -281,9 +281,8 @@ class PlaceRolesTests {
 			"POST, /api/pixels/addPixel",
 			"GET, /api/pixels/getBoard",
 			"GET, /api/pixels/getByXAndY",
-			"POST, /api/pixels/fill",
-			"POST, /api/pixels/bringBackPixels",
 			"GET, /api/pixelLogs/getPixelLogs",
+			"GET, /api/finalPixels/summary",
 			"GET, /api/userTokens/getAll",
 			"GET, /api/userTokens/getUserToken",
 			"GET, /api/bans/getBannedUsers",
@@ -299,6 +298,23 @@ class PlaceRolesTests {
 			int answer = mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(elevated)).andReturn().getResponse().getStatus();
 			assertThat(answer).isNotIn(401, 403);
 		}
+	}
+
+	// Canvas-wide changes are the admin's: place:moderator moderates people and pixels, place:admin also these.
+	@ParameterizedTest
+	@CsvSource({
+			"POST, /api/pixels/fill",
+			"POST, /api/pixels/bringBackPixels",
+			"PUT, /api/finalPixels"})
+	void theCanvasWideEndpointsLetInOnlyAdmins(String method, String endpoint) throws Exception {
+		Cookie user = eskylabSession("tuval.kullanici@std.yildiz.edu.tr");
+		Cookie moderator = eskylabSession("tuval.moderator@std.yildiz.edu.tr", "place:moderator");
+		Cookie admin = eskylabSession("tuval.admin@std.yildiz.edu.tr", "place:admin");
+
+		mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(user)).andExpect(status().isForbidden());
+		mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(moderator)).andExpect(status().isForbidden());
+		int answer = mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(admin)).andReturn().getResponse().getStatus();
+		assertThat(answer).isNotIn(401, 403);
 	}
 
 	@Test
