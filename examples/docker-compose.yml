@@ -23,6 +23,9 @@ services:
       # Cloudflare'in yayımladığı test anahtarı: her Turnstile cevabı geçer. Gerçek anahtar değildir.
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-1x0000000000000000000000000000000AA}
       DOMAIN: localhost
+      # Zorunlu. Yerelde önünde vekil yok: yalnız loopback güvenilir, başka yerden gelen
+      # X-Forwarded-For yok sayılır. Önüne vekil koyarsan onun ağını yaz.
+      PLACE_TRUSTED_PROXY_RANGES: "${PLACE_TRUSTED_PROXY_RANGES:-127.0.0.1/32,::1/128}"
       # Frontend'in yerel geliştirme sunucusu (http://localhost:3000) için CORS.
       SPRING_PROFILES_ACTIVE: dev
     depends_on:

@@ -19,11 +19,12 @@ import java.util.regex.Pattern;
 /**
  * The address a request came from. Bans, the hourly link limit and the pixel logs use it.
  *
- * <p>In production Place is reached only through Traefik, on the Dokploy overlay network.
+ * <p>In production Place is reached only through its reverse proxy (Traefik).
  * X-Forwarded-For is worth reading exactly when the peer that opened the connection is
- * one of the proxies listed in PLACE_TRUSTED_PROXY_RANGES (default 10.0.1.0/24: Traefik's
- * address there changes when it is recreated, so the setting is a range). From any other
- * peer the header is ignored: anybody can send one.
+ * one of the proxies listed in PLACE_TRUSTED_PROXY_RANGES (a range, since the proxy's
+ * address changes when it is recreated). The setting has no default: every deployment
+ * names its own proxy network, and the application does not start without it. From any
+ * other peer the header is ignored: anybody can send one.
  *
  * <p>When the peer is trusted the chain is read from the right, the end a proxy appends
  * to, and the first entry that is not itself a trusted proxy is the client. Entries to the
@@ -36,8 +37,6 @@ import java.util.regex.Pattern;
 public class ClientIp {
 
     public static final String SETTING = "PLACE_TRUSTED_PROXY_RANGES";
-
-    public static final String DEFAULT_TRUSTED_PROXY_RANGES = "10.0.1.0/24";
 
     private static final Logger log = LoggerFactory.getLogger(ClientIp.class);
 
@@ -59,10 +58,17 @@ public class ClientIp {
 
     private volatile long lastIgnoredHeaderLog;
 
-    public ClientIp(@Value("${place.trusted-proxy-ranges:" + DEFAULT_TRUSTED_PROXY_RANGES + "}") String trustedProxies) {
-        this.trustedProxies = trustedProxies == null || trustedProxies.isBlank()
-                ? DEFAULT_TRUSTED_PROXY_RANGES
-                : trustedProxies.trim();
+    /**
+     * Unset or blank stops the application with the setting's name: guessing would either
+     * trust a header anyone can write or ignore the real proxy, and on a start-first deploy
+     * a failed start leaves the running task in place.
+     */
+    public ClientIp(@Value("${place.trusted-proxy-ranges:}") String trustedProxies) {
+        if (trustedProxies == null || trustedProxies.isBlank()) {
+            throw new IllegalStateException(SETTING + " is not set: list the CIDR ranges (or addresses)"
+                    + " of the reverse proxy in front of Place, comma-separated");
+        }
+        this.trustedProxies = trustedProxies.trim();
         this.ranges = parseRanges(this.trustedProxies);
         log.info("Client address: X-Forwarded-For is read only from peers in {}={}", SETTING, this.trustedProxies);
     }

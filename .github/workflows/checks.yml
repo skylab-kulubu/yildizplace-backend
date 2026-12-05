@@ -76,6 +76,7 @@ jobs:
             -e SPRING_MAIL_PASSWORD=ci-probe \
             -e TURNSTILE_SECRET_KEY=ci-probe \
             -e DOMAIN=localhost \
+            -e PLACE_TRUSTED_PROXY_RANGES=127.0.0.1/32 \
             yildizplace-backend:ci
           # Public health check with a database ping: 200 means the app booted and reached Postgres.
           for _ in $(seq 1 60); do

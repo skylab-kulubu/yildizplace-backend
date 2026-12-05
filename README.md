@@ -64,6 +64,7 @@ docker run --rm -p 8080:8080 \
   -e SPRING_MAIL_PASSWORD \
   -e TURNSTILE_SECRET_KEY \
   -e DOMAIN=example.com \
+  -e PLACE_TRUSTED_PROXY_RANGES=127.0.0.1/32 \
   ghcr.io/skylab-kulubu/yildizplace-backend:production
 ```
 
@@ -83,6 +84,7 @@ Biri eksikse uygulama açılmaz. Bütün liste: [Yapılandırma](#yapılandırma
 | `SPRING_MAIL_PASSWORD` | SMTP parolası (sır) | |
 | `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile gizli anahtarı (sır). Yerelde Cloudflare'in test anahtarı kullanılabilir | `1x0000000000000000000000000000000AA` |
 | `DOMAIN` | Giriş çerezlerinin `Domain`'i | `localhost` |
+| `PLACE_TRUSTED_PROXY_RANGES` | Önündeki ters vekilin CIDR aralıkları; `X-Forwarded-For` yalnız onlardan okunur. Varsayılanı yok | `127.0.0.1/32` (önünde vekil yoksa) |
 
 ### Ayakta mı?
 
@@ -267,6 +269,7 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `MANAGEMENT_SERVER_PORT` | hayır | `8081` | Metriklerin portu (`/actuator/prometheus`, aşağıda "Metrikler"). Traefik'e verilmez; API portundan (`SERVER_PORT`) farklı olmalı |
 | `TURNSTILE_SECRET_KEY` | evet (sır) | | Cloudflare Turnstile gizli anahtarı (`/api/userTokens/extendToken`) |
 | `DOMAIN` | evet | | Giriş çerezlerinin (`user_token`, `isAdmin`) `Domain` değeri. Frontend'in adını ve bu backend'in adını birlikte kapsamalı (production: `yildizskylab.com`; frontend `place.`, backend `place-api.`) |
+| `PLACE_TRUSTED_PROXY_RANGES` | evet | | Önündeki ters vekilin (Traefik) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Varsayılanı yoktur: her kurulum kendi vekil ağını yazar (production değeri deponun dışında, Dokploy env'inde durur; buraya iç adres yazılmaz). Tanımsız ya da boşsa uygulama adını söyleyerek açılmaz; aralık ya da adres olmayan bir değerde de açılmaz. Yerel compose dosyaları loopback verir |
 | `PLACE_LEGACY_COOKIE_DOMAIN` | hayır | | Yalnız API başka bir ada taşınırken (ADR 0090): çerezlerin önceki `Domain`'i (`place.yildizskylab.com`). Bu adın altındaki bir ada canlı oturumla gelen istek çerezlerini `DOMAIN`'de (kalan süresiyle) yeniden alır, eskileri silinir; oradaki çıkış ikisini de siler. Boş: kapalı. `DOMAIN`'in alt alanı olmalı, yoksa uygulama açılmaz (aşağıya bakın) |
 | `PLACE_LOGIN_MODE` | hayır | `mail` | Giriş yöntemi: `mail`, `eskylab` ya da `both` (aşağıya bakın). Başka bir değerde uygulama açılmaz |
 | `PLACE_LOGIN_LINK_TTL` | hayır | `1h` | Mailden gelen giriş bağlantısının geçerlilik süresi (`30m`, `1h` gibi) |
@@ -283,7 +286,6 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `KEYCLOAK_REDIRECT_URI` | hayır | `https://api.place.yildizskylab.com/api/auth/eskylab/callback` | Bu backend'in dönüş adresi; Keycloak'taki istemcide birebir aynısı kayıtlı olmalı. Production'da açıkça `https://place-api.yildizskylab.com/api/auth/eskylab/callback` (ADR 0090); varsayılan eski ad silinince değişir |
 | `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend; maildeki giriş bağlantısı da buraya gider (`<frontend>/play?token=...`). Boşsa bağlantı production frontend'ine gider |
 | `PLACE_CORS_ALLOWED_ORIGINS` | hayır | `https://place.yildizskylab.com` | Tarayıcıdan `/api/**`'yi giriş çerezleriyle çağırabilen ve tuval soketini (`/rplace`) açabilen kökenler, virgülle ayrılmış. `dev` profili `http://localhost:3000`'i ekler (aşağıya bakın) |
-| `PLACE_TRUSTED_PROXY_RANGES` | hayır | `application.properties`'te | Önündeki ters vekilin (Traefik) virgülle ayrılmış CIDR aralıkları ya da tek adresleri. `X-Forwarded-For` yalnız bağlantı bunlardan birinden geliyorsa okunur (aşağıya bakın). Boş değer varsayılan demektir; aralık ya da adres olmayan bir değerde uygulama açılmaz |
 | `SERVER_PORT` | hayır | `8080` | HTTP portu |
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
