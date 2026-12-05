@@ -19,11 +19,5 @@ public interface PixelLogDao extends JpaRepository<PixelLog, Integer> {
     List<PixelLog> findAllByUserSchoolMail(String schoolMail);
 
 
-    /*
-    @Transactional
-    @Query("INSERT INTO PixelLog (new_color, placed_at, placer_ip, pixel_id) SELECT color, CURRENT_TIMESTAMP, :ipAddress, id FROM Pixel WHERE x BETWEEN :startX AND :endX AND y BETWEEN :startY AND :endY;")
-    void insertLogs(int StartX, int endX, int startY, int endY, String ipAddress);
-
-     */
 
 }

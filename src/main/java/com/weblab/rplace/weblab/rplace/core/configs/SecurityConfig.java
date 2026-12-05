@@ -51,14 +51,18 @@ public class SecurityConfig{
                                .requestMatchers("/api/pixels/getColors").permitAll()
                                .requestMatchers("/api/pixels/getByXAndY").hasAnyRole("ADMIN", "MODERATOR")
                                .requestMatchers("/api/pixels/getPixelsBetweenDates").permitAll()
-                               .requestMatchers("/api/pixels/fill").hasAnyRole("ADMIN", "MODERATOR")
-                               .requestMatchers("/api/pixels/bringBackPixels").hasAnyRole("ADMIN", "MODERATOR")
+                               // Canvas-wide changes are the admin's (place:admin); moderators moderate people and pixels.
+                               .requestMatchers("/api/pixels/fill").hasRole("ADMIN")
+                               .requestMatchers("/api/pixels/bringBackPixels").hasRole("ADMIN")
                                .requestMatchers("/api/pixels/getUnixTime").permitAll()
                                .requestMatchers("/api/pixels/addProtectedPixel").hasAnyRole("ADMIN", "USER", "MODERATOR")
 
                                .requestMatchers("/api/pixelLogs/**").hasAnyRole("ADMIN", "MODERATOR")
 
-                               .requestMatchers("/api/auth/mode").permitAll()
+                               .requestMatchers(HttpMethod.GET, "/api/finalPixels/summary").hasAnyRole("ADMIN", "MODERATOR")
+                               .requestMatchers(HttpMethod.PUT, "/api/finalPixels").hasRole("ADMIN")
+
+                               .requestMatchers("/api/auth/mode", "/api/auth/session").permitAll()
                                .requestMatchers("/api/auth/eskylab/login", "/api/auth/eskylab/callback").permitAll()
                                .requestMatchers(TokenAuthFilter.ESKYLAB_LOGOUT).permitAll()
 
@@ -76,6 +80,10 @@ public class SecurityConfig{
                                .requestMatchers("/rplace/**").permitAll()
 
                                .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                               // The API description (OpenAPI 3, springdoc) for the platform's API documentation page.
+                               .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                               // Served on the management port only (MANAGEMENT_SERVER_PORT); the API port has no such path.
+                               .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
 
                                .anyRequest().authenticated()
 

@@ -5,6 +5,7 @@ import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.ClientIp;
 import com.weblab.rplace.weblab.rplace.core.security.LoginMode;
 import com.weblab.rplace.weblab.rplace.core.security.PlaceSessions;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessResult;
@@ -31,6 +32,7 @@ public class UserController {
     // form goes once the frontend sends POST bodies (ticket 07).
     private final AtomicLong registerQueryStringUses = new AtomicLong();
     private final AtomicLong loginQueryStringUses = new AtomicLong();
+    private final AtomicLong getLogoutUses = new AtomicLong();
 
     private final UserService userService;
 
@@ -56,7 +58,7 @@ public class UserController {
             noteQueryStringUse(response, "register", "the school address", registerQueryStringUses);
         }
         if (schoolMail == null || schoolMail.isBlank()) {
-            return ResponseEntity.ok(new ErrorResult(Messages.invalidSchoolMail));
+            return ResponseEntity.ok(new ErrorResult(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL));
         }
 
         return ResponseEntity.ok(userService.registerUser(schoolMail, clientIp.of(request)));
@@ -77,7 +79,7 @@ public class UserController {
         var userResult = userService.logInWithLink(token, clientIp.of(request));
 
         if (!userResult.isSuccess()){
-            return ResponseEntity.ok(new ErrorResult(userResult.getMessage()));
+            return ResponseEntity.ok(new ErrorResult(userResult.getMessage(), userResult.getCode()));
         }
 
         placeSessions.openMailSession(userResult.getData(), response);
@@ -92,12 +94,17 @@ public class UserController {
     }
 
     private ResponseEntity<Result> mailLoginClosed() {
-        return ResponseEntity.status(403).body(new ErrorResult(Messages.mailLoginClosed));
+        return ResponseEntity.status(403).body(new ErrorResult(Messages.mailLoginClosed, ErrorCodes.MAIL_LOGIN_CLOSED));
     }
 
-    // Ends the Place session only; the e-skylab session in Keycloak stays (ADR 0060).
+    // Ends the Place session only; the e-skylab session in Keycloak stays. The logout is the form POST to
+    // /api/auth/eskylab/logout (ADR 0060, 2026-12-04), for a mail session too; this GET stays for the
+    // live frontend, counted in the log and answered with a Deprecation header, and goes once it moved.
     @GetMapping("/logout")
     public Result logoutUser(HttpServletRequest request, HttpServletResponse response){
+        log.info("/api/users/logout: GET logout ({} since start); the frontend should POST a form to /api/auth/eskylab/logout",
+                getLogoutUses.incrementAndGet());
+        response.setHeader("Deprecation", "true");
         placeSessions.end(request, response);
 
         return new SuccessResult(Messages.logoutSuccess);

@@ -11,7 +11,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@Table(name="final_pixels")
+// One colour per cell; the index also serves the lookup every placed pixel makes in final mode.
+@Table(name="final_pixels", uniqueConstraints = @UniqueConstraint(name = "final_pixels_x_y_key", columnNames = {"x", "y"}))
 public class FinalPixel {
 
 

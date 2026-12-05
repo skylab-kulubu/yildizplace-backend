@@ -26,11 +26,6 @@ public class UserToken {
     @Column(name = "id")
     private int id;
 
-    /*
-    @ManyToOne
-    @JoinColumn(name = "user_id", referencedColumnName = "id")
-    private User user;
-     */
 
     @Column(name = "user_id")
     private int userId;

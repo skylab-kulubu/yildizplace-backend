@@ -1,0 +1,40 @@
+package com.weblab.rplace.weblab.rplace;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** The API description (OpenAPI 3) is public at /v3/api-docs, for the platform's API page; there is no Swagger UI. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(PostgresTestcontainer.class)
+@ActiveProfiles("test")
+class OpenApiTests {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Test
+	void theApiDescriptionIsPublicAndListsTheEndpoints() throws Exception {
+		mockMvc.perform(get("/v3/api-docs"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.openapi").exists())
+				.andExpect(jsonPath("$.info.title").value("YıldızPlace API"))
+				.andExpect(jsonPath("$.paths['/api/auth/session']").exists())
+				.andExpect(jsonPath("$.paths['/api/users/register']").exists())
+				.andExpect(jsonPath("$.paths['/api/finalPixels']").exists());
+	}
+
+	@Test
+	void thereIsNoSwaggerUi() throws Exception {
+		mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().is4xxClientError());
+	}
+}

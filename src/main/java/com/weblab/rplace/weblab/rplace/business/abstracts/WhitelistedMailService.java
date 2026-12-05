@@ -17,8 +17,6 @@ public interface WhitelistedMailService {
 
     enum Change { DONE, NOT_FOUND, CONFLICT }
 
-    Result add(String mail);
-
     // Success while an entry for the address (any case) is not revoked.
     Result existsByMail(String mail);
 

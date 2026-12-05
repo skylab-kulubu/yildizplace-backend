@@ -71,7 +71,8 @@ class LoginModeTests {
 							.content("{\"schoolMail\":\"ayse.yilmaz@std.yildiz.edu.tr\"}"))
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.success").value(false))
-					.andExpect(jsonPath("$.message").isNotEmpty());
+					.andExpect(jsonPath("$.message").isNotEmpty())
+					.andExpect(jsonPath("$.code").value("mail_login_closed"));
 		}
 
 		@Test
@@ -80,6 +81,7 @@ class LoginModeTests {
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.success").value(false))
 					.andExpect(jsonPath("$.message").isNotEmpty())
+					.andExpect(jsonPath("$.code").value("mail_login_closed"))
 					.andExpect(cookie().doesNotExist("user_token"));
 		}
 

@@ -1,0 +1,16 @@
+# The workflows' actions, weekly, in one grouped pull request. The shared
+# e-skylab workflows are pinned by commit SHA and their release (# vX.Y.Z);
+# Dependabot moves such a pin to e-skylab's newest release. PR titles follow
+# Conventional Commits (pr.yml, ADR 0103).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
