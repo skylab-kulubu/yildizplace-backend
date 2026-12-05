@@ -332,16 +332,9 @@ public class PixelManager implements PixelService {
 			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
 		}
 
-		//List<Pixel> pixels = getBoard().getData();
-
-		//pixelLog.setPixel();
-
 		pixelDao.updateColors(fillDto.getColor(), fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
 		pixelLogService.addPixelLogsWithQuery(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY(), ipAddress);
 
-		//pixelDao.saveAll(pixels);
-
-		//pixelLogService.addPixelLogs(pixelLogs);
 		return new SuccessDataResult<>(fillDto, Messages.fillSuccessfullyExecuted);
 
 	}
@@ -354,9 +347,6 @@ public class PixelManager implements PixelService {
 		}
 
 		pixelDao.bringBackPreviousPixels(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
-
-		//var newPixels = pixelDao.findAllByXBetweenAndYBetween(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
-
 
 		return new SuccessDataResult<>(null,Messages.bringBackPreviousPixelsSuccessfullyExecuted);
 
