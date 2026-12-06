@@ -5,6 +5,7 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.BanService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserTokenService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import jakarta.servlet.FilterChain;
@@ -89,7 +90,7 @@ public class TokenAuthFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            objectMapper.writeValue(response.getWriter(), new ErrorResult(Messages.sessionEnded));
+            objectMapper.writeValue(response.getWriter(), new ErrorResult(Messages.sessionEnded, ErrorCodes.SESSION_ENDED));
             return;
         }
 

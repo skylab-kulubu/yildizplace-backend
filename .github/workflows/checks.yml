@@ -1,0 +1,113 @@
+name: Checks
+
+# Every check: the tests and the image probe. Nothing here publishes; ghcr.yml builds the image once
+# on main (ADR 0103) and promotes it to production after this workflow's gate job passed on main for
+# the same tree.
+on:
+  pull_request:
+  push:
+    branches: [main, production]
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels that PR's older run; pushes are never cancelled (every main commit
+# keeps its own run, which ghcr.yml reads).
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # Testcontainers starts Postgres 17 on the runner's Docker.
+      - run: mvn -B verify
+      - name: Check the quick-start compose file
+        run: POSTGRES_PASSWORD=ci docker compose -f examples/docker-compose.yml config -q
+
+  # The image ghcr.yml builds, built here for linux/amd64 without pushing and probed against Postgres.
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: yildizplace
+          POSTGRES_USER: yildizplace
+          POSTGRES_PASSWORD: ci-probe
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U yildizplace -d yildizplace"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          platforms: linux/amd64
+          tags: yildizplace-backend:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Boot against Postgres and probe HTTP
+        run: |
+          docker run -d --name app --network host \
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/yildizplace \
+            -e SPRING_DATASOURCE_USERNAME=yildizplace \
+            -e SPRING_DATASOURCE_PASSWORD=ci-probe \
+            -e SPRING_MAIL_HOST=smtp.invalid \
+            -e SPRING_MAIL_USERNAME=probe@example.invalid \
+            -e SPRING_MAIL_PASSWORD=ci-probe \
+            -e TURNSTILE_SECRET_KEY=ci-probe \
+            -e DOMAIN=localhost \
+            -e PLACE_TRUSTED_PROXY_RANGES=127.0.0.1/32 \
+            yildizplace-backend:ci
+          # Public health check with a database ping: 200 means the app booted and reached Postgres.
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health || true)
+            if [ "$code" = 200 ]; then
+              echo "GET /health -> 200"
+              # Metrics on the management port only (README, "Metrikler").
+              # The management port opens just after the API port.
+              curl -sf --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8081/actuator/prometheus | grep -q '^place_mail_send_total{result="failed"}'
+              echo "GET :8081/actuator/prometheus -> place_mail_send_total"
+              test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/prometheus)" = 404
+              echo "GET :8080/actuator/prometheus -> 404"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "GET /health never returned 200 (last: $code)"
+          docker logs app
+          exit 1
+
+  # Every job passed: the job ghcr.yml looks for on a main run of the same tree.
+  gate:
+    if: always()
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          TEST: ${{ needs.test.result }}
+          IMAGE: ${{ needs.image.result }}
+        run: |
+          echo "test=$TEST image=$IMAGE"
+          test "$TEST" = success && test "$IMAGE" = success

@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static com.weblab.rplace.weblab.rplace.EskylabLogin.logIn;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.FRONTEND;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
+import static com.weblab.rplace.weblab.rplace.FakeEskylab.placeClientRoles;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -42,7 +43,7 @@ class EskylabLoginModeTests {
 	void inMailModeTheAdminLoginWithEskylabWorks() throws Exception {
 		mockMvc.perform(get("/api/auth/mode")).andExpect(content().json("{\"mode\":\"mail\",\"adminLogin\":\"eskylab\"}", true));
 
-		logIn(mockMvc, claims("school_email", "admin.kisi@std.yildiz.edu.tr"), "returnTo", "/admin")
+		logIn(mockMvc, claims("school_email", "admin.kisi@std.yildiz.edu.tr", "resource_access", placeClientRoles("place:admin")), "returnTo", "/admin")
 				.andExpect(redirectedUrl(FRONTEND + "/admin"))
 				.andExpect(cookie().exists("user_token"));
 	}

@@ -21,6 +21,8 @@ import io.github.bucket4j.Bucket;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.SneakyThrows;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PixelManager implements PixelService {
 
+	private static final Logger log = LoggerFactory.getLogger(PixelManager.class);
+
 	private final PixelDao pixelDao;
 
 	private final PixelLogService pixelLogService;
@@ -41,6 +45,8 @@ public class PixelManager implements PixelService {
 	private final BanService banService;
 
 	private final FinalPixelService finalPixelService;
+
+	private final ModerationAudit audit;
 	private final UserTokenService userTokenService;
 	private final RateLimitService rateLimitService;
 
@@ -56,7 +62,7 @@ public class PixelManager implements PixelService {
 	@Value("${final.pixel.enabled}")
 	private Boolean isFinalPixelEnabled;
 
-	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, RateLimitService rateLimitService) {
+	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, RateLimitService rateLimitService, ModerationAudit audit) {
 		this.banService = banService;
 		this.pixelDao = pixelDao;
 		this.pixelLogService = pixelLogService;
@@ -64,6 +70,7 @@ public class PixelManager implements PixelService {
 		this.finalPixelService = finalPixelService;
 		this.userTokenService = userTokenService;
 		this.rateLimitService = rateLimitService;
+		this.audit = audit;
 	}
 
 	@Override
@@ -153,7 +160,11 @@ public class PixelManager implements PixelService {
 				return new ErrorDataResult(finalPixelResult.getMessage());
 			}
 
+			// A cell nobody has painted yet has no row: it gets one, in the final colour.
 			var pixelToChange = pixelDao.findByXAndY(pixel.getX(), pixel.getY());
+			if (pixelToChange == null) {
+				pixelToChange = Pixel.builder().x(pixel.getX()).y(pixel.getY()).build();
+			}
 
 			pixelToChange.setColor(finalPixelResult.getData().getColor());
 
@@ -221,19 +232,19 @@ public class PixelManager implements PixelService {
 
 	}
 
+	// The area of a fill in the audit log: x1,y1-x2,y2.
+	private static String area(FillDto fillDto) {
+		return fillDto.getStartX() + "," + fillDto.getStartY() + "-" + fillDto.getEndX() + "," + fillDto.getEndY();
+	}
+
+	@Override
+	public boolean isAllowedColor(String color) {
+		return color != null && CheckIfColorsCorrect(Pixel.builder().color(color).build());
+	}
+
 	private boolean CheckIfColorsCorrect(Pixel pixel){
 
 		List<String> colorsToCheck = Arrays.asList(
-				/*
-				"0xfca5a5", "fca5a5",
-				"0xfde047", "fde047",
-				"0x86efac", "86efac",
-				"0x93c5fd", "93c5fd",
-				"0xa5b4fc", "a5b4fc",
-				"0xd8b4fe", "d8b4fe",
-				"0xf9a8d4", "f9a8d4",
-				*/
-
 				"0x6d001a", "6d001a",
 				"0xbe0039", "be0039",
 				"0xff4500", "ff4500",
@@ -329,16 +340,10 @@ public class PixelManager implements PixelService {
 			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
 		}
 
-		//List<Pixel> pixels = getBoard().getData();
-
-		//pixelLog.setPixel();
-
 		pixelDao.updateColors(fillDto.getColor(), fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
 		pixelLogService.addPixelLogsWithQuery(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY(), ipAddress);
+		audit.record("canvas_fill", area(fillDto) + " " + fillDto.getColor().toLowerCase(), null);
 
-		//pixelDao.saveAll(pixels);
-
-		//pixelLogService.addPixelLogs(pixelLogs);
 		return new SuccessDataResult<>(fillDto, Messages.fillSuccessfullyExecuted);
 
 	}
@@ -351,9 +356,7 @@ public class PixelManager implements PixelService {
 		}
 
 		pixelDao.bringBackPreviousPixels(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
-
-		//var newPixels = pixelDao.findAllByXBetweenAndYBetween(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
-
+		audit.record("canvas_bring_back", area(fillDto), null);
 
 		return new SuccessDataResult<>(null,Messages.bringBackPreviousPixelsSuccessfullyExecuted);
 
@@ -391,7 +394,7 @@ public class PixelManager implements PixelService {
 		DecryptedResult decrypted = decryptedCoord(protectedPixelRequestDto.getNumber());
 		if (!decrypted.isValid()){
 
-			System.out.println("Decryption failed for number: " + protectedPixelRequestDto.getNumber());
+			log.debug("addProtectedPixel: the number did not decrypt to a cell");
 
 			return new ErrorDataResult<>(Messages.invalidOrExpiredRequest);
 		}
@@ -437,13 +440,13 @@ public class PixelManager implements PixelService {
 				if (x >= 0 && x <= maxX && y >= 0 && y <= maxY) {
 					return new DecryptedResult(x, y, true);
 				} else {
-					System.out.println("Security: Magic matched but out of bounds.");
+					log.debug("addProtectedPixel: the number decrypted to a cell outside the canvas");
 					return new DecryptedResult(0, 0, false);
 				}
 			}
 		}
 
-		System.out.println("Failed to decrypt coordinates. Sync drift or attack.");
+		log.debug("addProtectedPixel: the number did not decrypt (clock drift or a forged number)");
 		return new DecryptedResult(0, 0, false);
 	}
 

@@ -37,23 +37,6 @@ public class WhitelistedMailManager implements WhitelistedMailService {
     }
 
     @Override
-    public Result add(String mail) {
-
-        if(whitelistedMailDao.existsByMailIgnoreCase(mail)){
-            return new ErrorResult(Messages.whitelistedMailAlreadyExists);
-        }
-
-        var whiteListedMailToAdd = WhitelistedMail.builder()
-                        .mail(mail).build();
-
-        whitelistedMailDao.save(whiteListedMailToAdd);
-
-        return new SuccessResult(Messages.whitelistedMailAdded);
-
-
-    }
-
-    @Override
     public Result existsByMail(String mail) {
         boolean result = whitelistedMailDao.existsByMailIgnoreCaseAndRevokedAtIsNull(mail);
 

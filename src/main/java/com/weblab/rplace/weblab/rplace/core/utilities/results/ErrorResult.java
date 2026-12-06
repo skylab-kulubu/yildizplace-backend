@@ -7,6 +7,10 @@ public class ErrorResult extends Result {
 		
 	}
 	
+	public ErrorResult(String message, String code) {
+		super(false, message, code);
+	}
+
 	public ErrorResult() {
 		super(false);
 	}

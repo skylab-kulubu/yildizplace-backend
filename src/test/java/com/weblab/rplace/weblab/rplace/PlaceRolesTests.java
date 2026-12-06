@@ -39,8 +39,10 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -183,6 +185,7 @@ class PlaceRolesTests {
 		placeAPixelWith(mockMvc, session)
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("session_ended"))
 				.andExpect(cookie().maxAge("user_token", 0))
 				.andExpect(cookie().maxAge("isAdmin", 0));
 
@@ -190,6 +193,78 @@ class PlaceRolesTests {
 		clock.reset();
 		moderate(session).andExpect(status().isForbidden());
 		placeAPixelWith(mockMvc, session).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void theSessionEndpointSaysWhoIsLoggedInAndWithWhichRole() throws Exception {
+		mockMvc.perform(get("/api/auth/session"))
+				.andExpect(status().isOk())
+				.andExpect(content().json("{\"loggedIn\":false}", true));
+
+		Cookie admin = eskylabSession("oturum.admin@std.yildiz.edu.tr", "place:admin");
+		mockMvc.perform(get("/api/auth/session").cookie(admin))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.loggedIn").value(true))
+				.andExpect(jsonPath("$.schoolMail").value("oturum.admin@std.yildiz.edu.tr"))
+				.andExpect(jsonPath("$.source").value("eskylab"))
+				.andExpect(jsonPath("$.role").value("admin"))
+				.andExpect(jsonPath("$.endsAt").isNotEmpty());
+
+		Cookie moderator = eskylabSession("oturum.mod@std.yildiz.edu.tr", "place:moderator");
+		mockMvc.perform(get("/api/auth/session").cookie(moderator))
+				.andExpect(jsonPath("$.role").value("moderator"));
+
+		Cookie eskylabUser = eskylabSession("oturum.kullanici@std.yildiz.edu.tr");
+		mockMvc.perform(get("/api/auth/session").cookie(eskylabUser))
+				.andExpect(jsonPath("$.source").value("eskylab"))
+				.andExpect(jsonPath("$.role").value("user"))
+				.andExpect(jsonPath("$.endsAt").doesNotExist());
+
+		Cookie mail = openLink(mockMvc, MailLogin.requestLink(mockMvc, smtp, "oturum.mail@std.yildiz.edu.tr"))
+				.andReturn().getResponse().getCookie("user_token");
+		mockMvc.perform(get("/api/auth/session").cookie(mail))
+				.andExpect(jsonPath("$.loggedIn").value(true))
+				.andExpect(jsonPath("$.source").value("mail"))
+				.andExpect(jsonPath("$.role").value("user"));
+	}
+
+	@Test
+	void theSessionEndpointAnswersSessionEndedOnceAnElevatedSessionEnded() throws Exception {
+		Cookie session = eskylabSession("oturum.bitti@std.yildiz.edu.tr", "place:moderator");
+		clock.advance(Duration.ofHours(8));
+
+		mockMvc.perform(get("/api/auth/session").cookie(session))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("session_ended"));
+		mockMvc.perform(get("/api/auth/session").cookie(session))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.loggedIn").value(false));
+	}
+
+	@Test
+	void aLoginForTheAdminPagesWithoutAPlaceRoleLandsOnTheCanvasWithNoPlaceRole() throws Exception {
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/admin")
+				.andExpect(status().isFound())
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/?sso=no_place_role"))
+				.andExpect(cookie().exists("user_token"))
+				.andExpect(cookie().maxAge("isAdmin", 0));
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/admin/bans?page=2")
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/?sso=no_place_role"));
+		// A silent login for the admin pages lands the same way.
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/admin", "prompt", "none")
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/?sso=no_place_role"));
+		// Only the admin pages: /administration is another page.
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rolsuz.admin@std.yildiz.edu.tr"), "returnTo", "/administration")
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/administration"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"place:admin", "place:moderator"})
+	void aLoginForTheAdminPagesWithAPlaceRoleReturnsThere(String placeRole) throws Exception {
+		EskylabLogin.logIn(mockMvc, claims("school_email", "rollu.admin@std.yildiz.edu.tr", "resource_access", placeClientRoles(placeRole)),
+						"returnTo", "/admin")
+				.andExpect(redirectedUrl(FakeEskylab.FRONTEND + "/admin"))
+				.andExpect(cookie().value("isAdmin", "true"));
 	}
 
 	@Test
@@ -209,9 +284,8 @@ class PlaceRolesTests {
 			"POST, /api/pixels/addPixel",
 			"GET, /api/pixels/getBoard",
 			"GET, /api/pixels/getByXAndY",
-			"POST, /api/pixels/fill",
-			"POST, /api/pixels/bringBackPixels",
 			"GET, /api/pixelLogs/getPixelLogs",
+			"GET, /api/finalPixels/summary",
 			"GET, /api/userTokens/getAll",
 			"GET, /api/userTokens/getUserToken",
 			"GET, /api/bans/getBannedUsers",
@@ -227,6 +301,37 @@ class PlaceRolesTests {
 			int answer = mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(elevated)).andReturn().getResponse().getStatus();
 			assertThat(answer).isNotIn(401, 403);
 		}
+	}
+
+	// Canvas-wide changes are the admin's: place:moderator moderates people and pixels, place:admin also these.
+	@ParameterizedTest
+	@CsvSource({
+			"POST, /api/pixels/fill",
+			"POST, /api/pixels/bringBackPixels",
+			"PUT, /api/finalPixels"})
+	void theCanvasWideEndpointsLetInOnlyAdmins(String method, String endpoint) throws Exception {
+		Cookie user = eskylabSession("tuval.kullanici@std.yildiz.edu.tr");
+		Cookie moderator = eskylabSession("tuval.moderator@std.yildiz.edu.tr", "place:moderator");
+		Cookie admin = eskylabSession("tuval.admin@std.yildiz.edu.tr", "place:admin");
+
+		mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(user)).andExpect(status().isForbidden());
+		mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(moderator)).andExpect(status().isForbidden());
+		int answer = mockMvc.perform(request(HttpMethod.valueOf(method), endpoint).cookie(admin)).andReturn().getResponse().getStatus();
+		assertThat(answer).isNotIn(401, 403);
+	}
+
+	@Test
+	void fillingAndBringingBackAnAreaAreInTheAuditLog() throws Exception {
+		Cookie admin = eskylabSession("denetim.doldur@std.yildiz.edu.tr", "place:admin");
+		String area = "{\"startX\":0,\"startY\":0,\"endX\":1,\"endY\":1,\"color\":\"ffffff\"}";
+
+		mockMvc.perform(post("/api/pixels/fill").cookie(admin).contentType(MediaType.APPLICATION_JSON).content(area))
+				.andExpect(jsonPath("$.success").value(true));
+		mockMvc.perform(post("/api/pixels/bringBackPixels").cookie(admin).contentType(MediaType.APPLICATION_JSON).content(area))
+				.andExpect(jsonPath("$.success").value(true));
+
+		assertThat(database.queryForList("SELECT action || ' ' || target FROM moderation_audit_log WHERE action LIKE 'canvas_%' ORDER BY id", String.class))
+				.containsSubsequence("canvas_fill 0,0-1,1 ffffff", "canvas_bring_back 0,0-1,1");
 	}
 
 	@Test
