@@ -2,7 +2,7 @@ package com.weblab.rplace.weblab.rplace;
 
 import com.weblab.rplace.weblab.rplace.core.configs.ManagementPortGuard;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 // Tests leave the Prometheus registry out unless asked; production has it.
-@AutoConfigureObservability(tracing = false)
+@AutoConfigureMetrics
 @Import(PostgresTestcontainer.class)
 @ActiveProfiles("test")
 @TestPropertySource(properties = "management.server.port=0")
