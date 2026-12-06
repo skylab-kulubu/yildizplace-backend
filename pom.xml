@@ -15,7 +15,8 @@
 	<description>rplace for weblab</description>
 	<properties>
 		<java.version>17</java.version>
-		<greenmail.version>2.1.17</greenmail.version>
+		<!-- 2.1.8: later releases offer STARTTLS with a self-signed certificate, which the mail sender (STARTTLS on, as in production) then refuses -->
+		<greenmail.version>2.1.8</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
 		<oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
 		<!-- springdoc 3.2 is the line for Spring Boot 4.2 -->

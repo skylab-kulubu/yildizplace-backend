@@ -151,7 +151,7 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 | Hız sınırı | Bucket4j 8.7.0 |
 | Bot koruması | Cloudflare Turnstile |
 | Derleme | Maven (`mvnw` dahil), çok aşamalı Dockerfile (`maven:3.9.6-eclipse-temurin-21`) |
-| Test | JUnit 6, Testcontainers 2.0.5 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.17 |
+| Test | JUnit 6, Testcontainers 2.0.5 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.8 |
 
 ## Mimari
 
