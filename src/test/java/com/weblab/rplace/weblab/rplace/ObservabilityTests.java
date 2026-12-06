@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The whole application over HTTP with tracing on, as in production (README, "Loglar ve izler"):
  * an incoming traceparent continues in the access line's trace_id, X-Request-Id comes back, and
- * the request latency histogram is on the management port.
+ * the request latency histogram (the platform's buckets) is on the management port.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureObservability
@@ -89,8 +89,14 @@ class ObservabilityTests {
 	void theLatencyHistogramIsOnTheManagementPort() throws Exception {
 		get(apiPort, "/api/auth/mode", "histogram-probe");
 
+		get(apiPort, "/health", "health-metrics-probe");
+
 		String metrics = get(managementPort, "/actuator/prometheus", "metrics").body();
-		assertThat(metrics).containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/api/auth/mode\"[^}]*le=\"");
+		// The platform's buckets, 5 ms to 10 s; the health check is not counted.
+		assertThat(metrics)
+				.containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/api/auth/mode\"[^}]*le=\"0.005\"")
+				.containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/api/auth/mode\"[^}]*le=\"10.0\"")
+				.doesNotContainPattern("http_server_requests_seconds_count\\{[^}]*uri=\"/health\"");
 	}
 
 	private HttpResponse<String> get(int port, String path, String requestId) throws Exception {
@@ -99,7 +105,7 @@ class ObservabilityTests {
 	}
 
 	// The access line of one request, written as the request ends (just after the response may
-	// have reached the client); every line must be JSON.
+	// have reached the client). Lines that are not JSON (other tools in the test run) are skipped.
 	private Optional<JsonNode> accessLine(CapturedOutput output, String requestId) throws Exception {
 		for (int attempt = 0; attempt < 20; attempt++) {
 			for (String line : output.getOut().lines().filter(l -> l.startsWith("{")).toList()) {

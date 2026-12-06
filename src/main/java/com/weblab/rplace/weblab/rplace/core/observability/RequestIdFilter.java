@@ -1,5 +1,7 @@
 package com.weblab.rplace.weblab.rplace.core.observability;
 
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -23,12 +26,14 @@ import static net.logstash.logback.argument.StructuredArguments.kv;
  * Every request has an id: the X-Request-Id it came with when that is 1 to 128 of
  * [A-Za-z0-9._-] (anything else could forge log lines), otherwise a new one. It is
  * written back on the response, put in the log context as request_id and sent on
- * outgoing calls (RequestIdInterceptor, TraceHeaders).
+ * the Keycloak token request (TraceHeaders).
  *
  * <p>Each request ends with one access line: method, route (the matched pattern, never
- * the raw path or the query), status and duration_ms; at ERROR for a 5xx. The health
- * check and the actuator write none. It runs just inside the HTTP observation filter
- * (HIGHEST_PRECEDENCE + 1), so its lines carry the request's trace_id and span_id.
+ * the raw path or the query; unmatched when no controller matched), status and
+ * duration_ms; at ERROR for a 5xx. An async request (SockJS HTTP transports) writes it
+ * when it completes. The health check and the actuator write none. It runs just inside
+ * the HTTP observation filter (HIGHEST_PRECEDENCE + 1), so its lines carry the request's
+ * trace_id and span_id.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 2)
@@ -39,6 +44,9 @@ public class RequestIdFilter extends OncePerRequestFilter {
     public static final String MDC_KEY = "request_id";
 
     static final String UNMATCHED = "unmatched";
+
+    // Spring Boot's static resource handler: the pattern of a request no controller matched.
+    private static final String RESOURCE_PATTERN = "/**";
 
     private static final Pattern VALID = Pattern.compile("[A-Za-z0-9._-]{1,128}");
 
@@ -60,7 +68,12 @@ public class RequestIdFilter extends OncePerRequestFilter {
         } finally {
             try {
                 if (writesAccessLine(request)) {
-                    access(request, thrown ? 500 : response.getStatus(), (System.nanoTime() - start) / 1_000_000);
+                    if (!thrown && request.isAsyncStarted()) {
+                        request.getAsyncContext().addListener(
+                                new AccessLineOnCompletion(request, response, start, MDC.getCopyOfContextMap()));
+                    } else {
+                        access(request, thrown ? 500 : response.getStatus(), start);
+                    }
                 }
             } finally {
                 MDC.remove(MDC_KEY);
@@ -81,15 +94,51 @@ public class RequestIdFilter extends OncePerRequestFilter {
         return !path.equals("/health") && !path.equals("/actuator") && !path.startsWith("/actuator/");
     }
 
-    private static void access(HttpServletRequest request, int status, long durationMillis) {
+    private static void access(HttpServletRequest request, int status, long start) {
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        String route = pattern instanceof String matched && !matched.isEmpty() ? matched : UNMATCHED;
+        String route = pattern instanceof String matched && !matched.isEmpty() && !matched.equals(RESOURCE_PATTERN)
+                ? matched : UNMATCHED;
         Object[] fields = {kv("method", request.getMethod()), kv("route", route), kv("status", status),
-                kv("duration_ms", durationMillis)};
+                kv("duration_ms", (System.nanoTime() - start) / 1_000_000)};
         if (status >= 500) {
             log.error("{} {} {} {}", fields);
         } else {
             log.info("{} {} {} {}", fields);
+        }
+    }
+
+    /** The access line of an async request, with the request's log context, once it has completed. */
+    private record AccessLineOnCompletion(HttpServletRequest request, HttpServletResponse response, long start,
+                                          Map<String, String> context) implements AsyncListener {
+
+        @Override
+        public void onComplete(AsyncEvent event) {
+            Map<String, String> previous = MDC.getCopyOfContextMap();
+            if (context != null) {
+                MDC.setContextMap(context);
+            }
+            try {
+                access(request, response.getStatus(), start);
+            } finally {
+                if (previous != null) {
+                    MDC.setContextMap(previous);
+                } else {
+                    MDC.clear();
+                }
+            }
+        }
+
+        @Override
+        public void onTimeout(AsyncEvent event) {
+        }
+
+        @Override
+        public void onError(AsyncEvent event) {
+        }
+
+        @Override
+        public void onStartAsync(AsyncEvent event) {
+            event.getAsyncContext().addListener(this);
         }
     }
 }

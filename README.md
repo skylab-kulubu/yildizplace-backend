@@ -353,17 +353,17 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 - Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
 - Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
 - `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
-- `http_server_requests_seconds{method,uri,status,outcome}`: API isteklerinin süresi, bütün histogram kovalarıyla (`_bucket`); gecikme yüzdelikleri ve altın sinyaller (istek sayısı, hata oranı, gecikme) bundan hesaplanır. `uri` yol şablonudur (`/api/pixelLogs/{id}` gibi), ham yol değil.
+- `http_server_requests_seconds{method,uri,status,outcome}`: API isteklerinin süresi, platformun histogram kovalarıyla (`_bucket`, 5 ms … 10 s); gecikme yüzdelikleri ve altın sinyaller (istek sayısı, hata oranı, gecikme) bundan hesaplanır. `uri` yol şablonudur (`/api/pixelLogs/{id}` gibi), ham yol değil. `GET /health` sayılmaz. Ad ve etiketler Spring Boot'unkidir; sözleşmedeki `http_server_request_duration_seconds{route,status_code}` adına izleme tarafında dönüştürülür.
 
 #### Loglar ve izler
 
 Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 
 - **Loglar** stdout'a, satır başına bir JSON nesnesi (`logback-spring.xml`, logstash-logback-encoder); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
-- **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. `GET /health` ve yönetim portu erişim satırı yazmaz.
+- **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. Async istekler (SockJS'in HTTP aktarımları) satırını istek bitince yazar. `GET /health` ve yönetim portu erişim satırı yazmaz.
 - Loglara sır, token, parola, ham IP, e-posta adresi ve sorgu dizesi yazılmaz.
-- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak'a ve Spring istemcileriyle yapılan giden isteklere eklenir.
-- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez.
+- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine eklenir (Cloudflare'e gitmez).
+- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_TRACES_SAMPLER` okunmaz. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez.
 
 #### Bakım
 

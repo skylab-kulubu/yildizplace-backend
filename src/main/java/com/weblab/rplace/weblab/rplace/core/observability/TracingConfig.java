@@ -1,12 +1,11 @@
 package com.weblab.rplace.weblab.rplace.core.observability;
 
+import io.micrometer.observation.ObservationPredicate;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.sdk.resources.Resource;
 import org.springframework.boot.actuate.autoconfigure.tracing.SdkTracerProviderBuilderCustomizer;
 import org.springframework.boot.actuate.autoconfigure.tracing.otlp.OtlpTracingConnectionDetails;
-import org.springframework.boot.web.client.RestClientCustomizer;
-import org.springframework.boot.web.client.RestTemplateCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
@@ -14,6 +13,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.util.StringUtils;
 
 import java.net.URLDecoder;
@@ -31,7 +31,8 @@ import java.nio.charset.StandardCharsets;
  * deployment.environment.name=production. service.name stays OTEL_SERVICE_NAME.</li>
  * </ul>
  *
- * Sampling (all), W3C tracecontext only and no baggage are in application.properties.
+ * Sampling (all), W3C tracecontext only and no baggage are in application.properties;
+ * OTEL_TRACES_SAMPLER is not read.
  */
 @Configuration(proxyBeanMethods = false)
 public class TracingConfig {
@@ -60,14 +61,14 @@ public class TracingConfig {
         };
     }
 
+    /**
+     * GET /health (polled every few seconds) is neither traced nor counted in
+     * http_server_requests_seconds; it writes no access line either (RequestIdFilter).
+     */
     @Bean
-    RestTemplateCustomizer requestIdOnRestTemplate() {
-        return restTemplate -> restTemplate.getInterceptors().add(new RequestIdInterceptor());
-    }
-
-    @Bean
-    RestClientCustomizer requestIdOnRestClient() {
-        return builder -> builder.requestInterceptor(new RequestIdInterceptor());
+    ObservationPredicate healthCheckIsNotObserved() {
+        return (name, context) -> !(context instanceof ServerRequestObservationContext server
+                && "/health".equals(server.getCarrier().getRequestURI()));
     }
 
     /** The OTLP/HTTP traces URL: the signal's own endpoint as is, else the base endpoint plus v1/traces. */

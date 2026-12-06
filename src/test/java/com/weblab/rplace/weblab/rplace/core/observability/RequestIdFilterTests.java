@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -119,6 +120,41 @@ class RequestIdFilterTests {
 		run(request("/nothing/here"), new AtomicReference<>(), 404);
 
 		assertThat(lines.list.get(0).getFormattedMessage()).contains("route=unmatched status=404");
+	}
+
+	@Test
+	void theStaticResourcePatternIsUnmatched() throws Exception {
+		MockHttpServletRequest request = request("/no/such/page");
+		request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/**");
+		run(request, new AtomicReference<>(), 404);
+
+		assertThat(lines.list.get(0).getFormattedMessage()).contains("route=unmatched status=404");
+	}
+
+	@Test
+	void anAsyncRequestWritesItsLineWhenItCompletes() throws Exception {
+		MockHttpServletRequest request = request("/rplace/1/abc/xhr_streaming");
+		request.setAsyncSupported(true);
+		request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/rplace/**");
+		request.addHeader("X-Request-Id", "async-1");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		filter.doFilter(request, response, new MockFilterChain(new HttpServlet() {
+			@Override
+			protected void service(HttpServletRequest req, HttpServletResponse resp) {
+				req.startAsync();
+			}
+		}));
+		assertThat(lines.list).isEmpty();
+		assertThat(MDC.get("request_id")).isNull();
+
+		response.setStatus(500);
+		((MockAsyncContext) request.getAsyncContext()).complete();
+
+		assertThat(lines.list).hasSize(1);
+		assertThat(lines.list.get(0).getLevel()).isEqualTo(Level.ERROR);
+		assertThat(lines.list.get(0).getFormattedMessage()).contains("route=/rplace/** status=500");
+		assertThat(lines.list.get(0).getMDCPropertyMap()).containsEntry("request_id", "async-1");
+		assertThat(MDC.get("request_id")).isNull();
 	}
 
 	@Test

@@ -16,7 +16,7 @@ public class TurnstileService {
 
     private final String secretKey;
 
-    // From Boot's builder, so the call is observed and carries traceparent and X-Request-Id.
+    // From Boot's builder, so the call is observed and carries traceparent.
     private final RestTemplate restTemplate;
 
     public TurnstileService(@Value("${turnstile.secret-key}") String secretKey, RestTemplateBuilder restTemplateBuilder) {

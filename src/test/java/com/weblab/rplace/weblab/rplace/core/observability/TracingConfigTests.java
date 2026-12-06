@@ -1,6 +1,8 @@
 package com.weblab.rplace.weblab.rplace.core.observability;
 
 import com.weblab.rplace.weblab.rplace.core.utilities.turnstile.TurnstileService;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationPredicate;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import io.opentelemetry.api.common.AttributeKey;
@@ -23,6 +25,9 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -34,7 +39,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 /**
  * Traces with the application's own settings (application.properties and TracingConfig over
  * Spring Boot's auto-configuration): no exporter at all without an OTLP endpoint, every trace
- * sampled, W3C tracecontext only, and traceparent on outgoing calls.
+ * sampled, W3C tracecontext only, traceparent on outgoing calls, and no traces of the health check.
  */
 class TracingConfigTests {
 
@@ -135,7 +140,7 @@ class TracingConfigTests {
 	}
 
 	@Test
-	void restTemplateCallsCarryTraceparentAndTheRequestId() {
+	void restTemplateCallsCarryTraceparentOnly() {
 		contextRunner.run(context -> {
 			MockServerRestTemplateCustomizer mockServer = new MockServerRestTemplateCustomizer();
 			RestTemplateBuilder builder = context.getBean(RestTemplateBuilder.class).additionalCustomizers(mockServer);
@@ -147,7 +152,8 @@ class TracingConfigTests {
 				mockServer.getServer()
 						.expect(requestTo("https://challenges.cloudflare.com/turnstile/v0/siteverify"))
 						.andExpect(header("traceparent", matchesPattern("00-" + span.context().traceId() + "-[0-9a-f]{16}-01")))
-						.andExpect(header("X-Request-Id", "req-7"))
+						// The request id goes only to our own services (Keycloak), not to Cloudflare.
+						.andExpect(headerDoesNotExist("X-Request-Id"))
 						.andExpect(headerDoesNotExist("baggage"))
 						.andExpect(headerDoesNotExist("b3"))
 						.andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
@@ -157,6 +163,20 @@ class TracingConfigTests {
 				span.end();
 			}
 		});
+	}
+
+	@Test
+	void theHealthCheckIsNotObserved() {
+		contextRunner.run(context -> {
+			ObservationPredicate predicate = context.getBean("healthCheckIsNotObserved", ObservationPredicate.class);
+			assertThat(predicate.test("http.server.requests", serverContext("/health"))).isFalse();
+			assertThat(predicate.test("http.server.requests", serverContext("/api/auth/mode"))).isTrue();
+			assertThat(predicate.test("tasks.scheduled.execution", new Observation.Context())).isTrue();
+		});
+	}
+
+	private static ServerRequestObservationContext serverContext(String path) {
+		return new ServerRequestObservationContext(new MockHttpServletRequest("GET", path), new MockHttpServletResponse());
 	}
 
 	@Test

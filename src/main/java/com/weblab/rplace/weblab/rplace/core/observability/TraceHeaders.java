@@ -12,9 +12,9 @@ import java.util.Map;
 /**
  * The headers an outgoing call that does not go through Spring's HTTP clients needs
  * (the Nimbus token request to Keycloak): traceparent (and tracestate) of the current
- * span, and the request's X-Request-Id. Spring's RestTemplate and RestClient get the
- * same from Boot's builders without this. Empty when tracing is off and there is no
- * request.
+ * span, and the request's X-Request-Id. Spring's RestTemplate and RestClient built from
+ * Boot's builders carry traceparent without this. Empty when tracing is off and there
+ * is no request.
  */
 @Component
 public class TraceHeaders {
