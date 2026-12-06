@@ -3,7 +3,7 @@ package com.weblab.rplace.weblab.rplace;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.Map;
 
@@ -16,9 +16,9 @@ public class PostgresTestcontainer {
 
 	@Bean
 	@ServiceConnection
-	PostgreSQLContainer<?> postgres() {
+	PostgreSQLContainer postgres() {
 		// Data on tmpfs: nothing to keep, and faster.
-		return new PostgreSQLContainer<>("postgres:17-alpine")
+		return new PostgreSQLContainer("postgres:17-alpine")
 				.withTmpFs(Map.of("/var/lib/postgresql/data", "rw"));
 	}
 
