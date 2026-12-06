@@ -89,6 +89,18 @@ jobs:
               echo "GET :8081/actuator/prometheus -> place_mail_send_total"
               test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/prometheus)" = 404
               echo "GET :8080/actuator/prometheus -> 404"
+              # Logs and traces (README, "Loglar ve izler"): a safe X-Request-Id comes back, the
+              # request's access line is JSON with its trace_id, and every stdout line is JSON.
+              curl -sf -o /dev/null -D headers.txt -H 'X-Request-Id: ci-probe-1' \
+                -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
+                http://localhost:8080/api/auth/mode
+              grep -qi '^x-request-id: ci-probe-1' headers.txt
+              echo "X-Request-Id -> ci-probe-1"
+              sleep 1
+              docker logs app 2>/dev/null | jq -ec 'select(.request_id == "ci-probe-1" and .route == "/api/auth/mode")
+                | select(.trace_id == "4bf92f3577b34da6a3ce929d0e0e4736" and .service == "place" and .level == "info")'
+              docker logs app 2>/dev/null | jq -e . > /dev/null
+              echo "stdout: JSON lines, access line with trace_id"
               exit 0
             fi
             sleep 2

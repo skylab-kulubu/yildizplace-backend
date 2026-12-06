@@ -149,6 +149,7 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 | Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
 | OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.38.2 |
 | Hız sınırı | Bucket4j 8.7.0 |
+| Gözlemlenebilirlik | Micrometer (Prometheus), Micrometer Tracing + OpenTelemetry (OTLP), logstash-logback-encoder 8.0 (JSON log) |
 | Bot koruması | Cloudflare Turnstile |
 | Derleme | Maven (`mvnw` dahil), çok aşamalı Dockerfile (`maven:3.9.6-eclipse-temurin-21`) |
 | Test | JUnit 5, Testcontainers 1.21.4 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.8 |
@@ -291,7 +292,11 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
 | `SCHOOL_MAIL_ENABLED` | hayır | `true` | Yalnız `@std.yildiz.edu.tr` adresleri giriş yapıp piksel koyabilir |
 | `FINAL_PIXEL_ENABLED` | hayır | `false` | Final resim kipi: konan her piksel hücrenin final rengini alır (aşağıda "Final resim") |
-| `SPRING_PROFILES_ACTIVE` | hayır | | `dev`: `http://localhost:3000` kökenini ekler (`application-dev.properties`). Production'da verilmez |
+| `SPRING_PROFILES_ACTIVE` | hayır | | `dev`: `http://localhost:3000` kökenini ekler (`application-dev.properties`). Production'da verilmez. `dev`'de loglar JSON değil, düz satırdır |
+| `OTEL_SERVICE_NAME` | hayır | `place` | Her JSON log satırının `service` alanı ve izlerin `service.name`'i (aşağıda "Loglar ve izler"). Production: `place` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | hayır | | İzlerin OTLP/HTTP ile gönderildiği collector (`http://otel-collector:4318`; `/v1/traces` eklenir). Tanımsız ya da boşsa dışa aktarıcı hiç kurulmaz, hiçbir yere bağlanılmaz; `traceparent` ve loglardaki `trace_id` yine çalışır |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | hayır | | Yalnız izlerin tam adresi (olduğu gibi kullanılır); verilirse `OTEL_EXPORTER_OTLP_ENDPOINT`'in önüne geçer |
+| `OTEL_RESOURCE_ATTRIBUTES` | hayır | | İzlere eklenen nitelikler, `anahtar=değer` virgülle (`deployment.environment.name=production`). `service.name` buradan okunmaz |
 
 ### Giriş
 
@@ -348,6 +353,17 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 - Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
 - Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
 - `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
+- `http_server_requests_seconds{method,uri,status,outcome}`: API isteklerinin süresi, bütün histogram kovalarıyla (`_bucket`); gecikme yüzdelikleri ve altın sinyaller (istek sayısı, hata oranı, gecikme) bundan hesaplanır. `uri` yol şablonudur (`/api/pixelLogs/{id}` gibi), ham yol değil.
+
+#### Loglar ve izler
+
+Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
+
+- **Loglar** stdout'a, satır başına bir JSON nesnesi (`logback-spring.xml`, logstash-logback-encoder); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
+- **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. `GET /health` ve yönetim portu erişim satırı yazmaz.
+- Loglara sır, token, parola, ham IP, e-posta adresi ve sorgu dizesi yazılmaz.
+- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak'a ve Spring istemcileriyle yapılan giden isteklere eklenir.
+- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez.
 
 #### Bakım
 
