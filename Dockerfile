@@ -9,9 +9,12 @@ COPY src ./src
 RUN mvn -B clean package -DskipTests
 
 # It runs as a non-root user (10001) that owns nothing in the image; the JVM
-# and Tomcat write only to /tmp.
+# and Tomcat write only to /tmp. There is no Temurin image on Alpine 3.25 yet,
+# so the build takes the Alpine 3.24 branch's security fixes (busybox, openssl)
+# that came after the base image was built.
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
-RUN addgroup -S -g 10001 place && adduser -S -D -H -u 10001 -G place -s /sbin/nologin place
+RUN apk upgrade --no-cache \
+ && addgroup -S -g 10001 place && adduser -S -D -H -u 10001 -G place -s /sbin/nologin place
 WORKDIR /app
 
 COPY --from=build /app/target/*.jar app.jar
