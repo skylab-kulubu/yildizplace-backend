@@ -1,5 +1,7 @@
 package com.weblab.rplace.weblab.rplace.core.observability;
 
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.util.ContextInitializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,10 +48,14 @@ class JsonLogTests {
 	}
 
 	@AfterEach
-	void reset() {
+	void reset() throws Exception {
 		MDC.clear();
-		// The next Spring context sets logging up again for itself.
 		loggingSystem.cleanUp();
+		// Back to logback's own default setup, so tests that run later without a Spring context
+		// (which sets logging up again for itself) do not depend on this class having run.
+		LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+		context.reset();
+		new ContextInitializer(context).autoConfig();
 	}
 
 	@Test

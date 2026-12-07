@@ -181,9 +181,8 @@ class RequestIdFilterTests {
 	}
 
 	@Test
-	void theHealthCheckAndTheActuatorWriteNoAccessLine() throws Exception {
+	void theHealthCheckWritesNoAccessLine() throws Exception {
 		run(request("/health"), new AtomicReference<>(), 200);
-		run(request("/actuator/prometheus"), new AtomicReference<>(), 200);
 
 		assertThat(lines.list).isEmpty();
 	}

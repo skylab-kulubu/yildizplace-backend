@@ -78,9 +78,20 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-tracing-bridge-otel</artifactId>
 		</dependency>
+		<!-- The exporter sends with the JDK's HTTP client instead of OkHttp (which brings the Kotlin standard library) -->
 		<dependency>
 			<groupId>io.opentelemetry</groupId>
 			<artifactId>opentelemetry-exporter-otlp</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>io.opentelemetry</groupId>
+					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-sender-jdk</artifactId>
 		</dependency>
 		<!-- RestClient.Builder: outgoing calls (Turnstile) are observed and carry traceparent; TestRestTemplate runs on it too -->
 		<dependency>

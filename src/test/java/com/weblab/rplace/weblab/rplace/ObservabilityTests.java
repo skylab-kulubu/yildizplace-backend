@@ -1,14 +1,21 @@
 package com.weblab.rplace.weblab.rplace;
 
+import io.opentelemetry.sdk.common.CompletableResultCode;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -19,19 +26,24 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The whole application over HTTP with tracing on, as in production (README, "Loglar ve izler"):
- * an incoming traceparent continues in the access line's trace_id, X-Request-Id comes back, and
- * the request latency histogram (the platform's buckets) is on the management port.
+ * an incoming traceparent continues in the access line's trace_id, X-Request-Id comes back, a
+ * request makes one span and the health check none, and the request latency histogram (the
+ * platform's buckets) is on the management port.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMetrics
 @AutoConfigureTracing
-@Import(PostgresTestcontainer.class)
+@Import({PostgresTestcontainer.class, ObservabilityTests.RecordedSpans.class})
 @ActiveProfiles("test")
 @TestPropertySource(properties = "management.server.port=0")
 @ExtendWith(OutputCaptureExtension.class)
@@ -42,6 +54,12 @@ class ObservabilityTests {
 	private final HttpClient http = HttpClient.newHttpClient();
 
 	private final ObjectMapper json = new ObjectMapper();
+
+	@Autowired
+	private RecordingSpanExporter spans;
+
+	@Autowired
+	private SdkTracerProvider tracerProvider;
 
 	@LocalServerPort
 	private int apiPort;
@@ -67,6 +85,26 @@ class ObservabilityTests {
 		assertThat(access.get("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(access.get("span_id").asString()).matches("[0-9a-f]{16}").isNotEqualTo("00f067aa0ba902b7");
 		assertThat(access.toString()).doesNotContain("secret").doesNotContain("127.0.0.1");
+	}
+
+	@Test
+	void theHealthCheckMakesNoSpansAndARequestMakesOne() throws Exception {
+		String traceId = "0af7651916cd43dd8448eb211c80319c";
+		tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+		spans.recorded.clear();
+
+		get(apiPort, "/health", "health-span-probe");
+		http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + apiPort + "/api/auth/mode"))
+				.header("traceparent", "00-" + traceId + "-b7ad6b7169203331-01")
+				.GET().build(), HttpResponse.BodyHandlers.ofString());
+
+		// The request's span ends as the request ends; the health check's would have ended before it.
+		for (int attempt = 0; attempt < 50 && spans.recorded.stream().noneMatch(s -> s.getTraceId().equals(traceId)); attempt++) {
+			tracerProvider.forceFlush().join(5, TimeUnit.SECONDS);
+			Thread.sleep(100);
+		}
+		assertThat(spans.recorded).as("spans: %s", spans.recorded).hasSize(1);
+		assertThat(spans.recorded.get(0).getTraceId()).isEqualTo(traceId);
 	}
 
 	@Test
@@ -99,6 +137,37 @@ class ObservabilityTests {
 				.containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/api/auth/mode\"[^}]*le=\"0.005\"")
 				.containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/api/auth/mode\"[^}]*le=\"10.0\"")
 				.doesNotContainPattern("http_server_requests_seconds_count\\{[^}]*uri=\"/health\"");
+	}
+
+	/** Every span the application ends, next to Spring Boot's own exporters. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class RecordedSpans {
+
+		@Bean
+		RecordingSpanExporter recordingSpanExporter() {
+			return new RecordingSpanExporter();
+		}
+	}
+
+	static class RecordingSpanExporter implements SpanExporter {
+
+		final List<SpanData> recorded = new CopyOnWriteArrayList<>();
+
+		@Override
+		public CompletableResultCode export(Collection<SpanData> spans) {
+			recorded.addAll(spans);
+			return CompletableResultCode.ofSuccess();
+		}
+
+		@Override
+		public CompletableResultCode flush() {
+			return CompletableResultCode.ofSuccess();
+		}
+
+		@Override
+		public CompletableResultCode shutdown() {
+			return CompletableResultCode.ofSuccess();
+		}
 	}
 
 	private HttpResponse<String> get(int port, String path, String requestId) throws Exception {

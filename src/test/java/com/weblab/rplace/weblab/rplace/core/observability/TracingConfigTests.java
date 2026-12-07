@@ -37,8 +37,11 @@ import org.springframework.web.client.RestClient;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -218,10 +221,19 @@ class TracingConfigTests {
 				OtelVariablesProbe.class.getName()));
 		process.environment().keySet().removeIf(name -> name.startsWith("OTEL_"));
 		process.environment().putAll(variables);
-		process.redirectErrorStream(true);
-		Process child = process.start();
-		String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		assertThat(child.waitFor()).as(output).isZero();
-		return output.lines().filter(line -> line.startsWith("endpoint=")).findFirst().orElse(output);
+		Path log = Files.createTempFile("otel-variables", ".txt");
+		try {
+			process.redirectErrorStream(true).redirectOutput(log.toFile());
+			Process child = process.start();
+			if (!child.waitFor(60, TimeUnit.SECONDS)) {
+				child.destroyForcibly();
+				throw new AssertionError("the OTEL variables probe did not finish in 60 s");
+			}
+			String output = Files.readString(log, StandardCharsets.UTF_8);
+			assertThat(child.exitValue()).as(output).isZero();
+			return output.lines().filter(line -> line.startsWith("endpoint=")).findFirst().orElse(output);
+		} finally {
+			Files.deleteIfExists(log);
+		}
 	}
 }

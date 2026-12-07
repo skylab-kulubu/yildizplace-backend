@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  * <p>Each request ends with one access line: method, route (the matched pattern, never
  * the raw path or the query; unmatched when no controller matched), status and
  * duration_ms; at ERROR for a 5xx. An async request (SockJS HTTP transports) writes it
- * when it completes. The health check and the actuator write none. It runs just inside
+ * when it completes. The health check writes none (the management port's metrics run
+ * outside this application context's filters). It runs just inside
  * the HTTP observation filter (HIGHEST_PRECEDENCE + 1), so its lines carry the request's
  * trace_id and span_id.
  */
@@ -90,7 +91,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
 
     private static boolean writesAccessLine(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !path.equals("/health") && !path.equals("/actuator") && !path.startsWith("/actuator/");
+        return !path.equals("/health");
     }
 
     private static void access(HttpServletRequest request, int status, long start) {
