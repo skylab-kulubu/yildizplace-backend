@@ -6,6 +6,8 @@
 # and their release (# vX.Y.Z); Dependabot moves such a pin to e-skylab's
 # newest release. PR titles follow Conventional Commits (pr.yml, ADR 0103):
 # build(deps) for libraries and images, ci for actions.
+# Major updates of images and actions come in their own grouped pull request,
+# apart from the minor and patch updates, so a major jump is never merged by accident.
 version: 2
 updates:
   - package-ecosystem: "maven"
@@ -30,6 +32,14 @@ updates:
       docker-images:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      docker-images-major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     commit-message:
       prefix: "build"
       include: "scope"
@@ -41,5 +51,13 @@ updates:
       github-actions:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+      github-actions-major:
+        patterns:
+          - "*"
+        update-types:
+          - "major"
     commit-message:
       prefix: "ci"
