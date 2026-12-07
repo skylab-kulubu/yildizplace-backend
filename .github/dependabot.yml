@@ -1,9 +1,38 @@
-# The workflows' actions, weekly, in one grouped pull request. The shared
-# e-skylab workflows are pinned by commit SHA and their release (# vX.Y.Z);
-# Dependabot moves such a pin to e-skylab's newest release. PR titles follow
-# Conventional Commits (pr.yml, ADR 0103).
+# Weekly, one grouped pull request per ecosystem (ADR-0064, karar 4: the update
+# bot is Dependabot). maven: the Spring Boot parent and the other libraries,
+# minor and patch releases grouped (a major release comes in a PR of its own);
+# docker: the Dockerfile's base images (tag and digest); github-actions: the
+# workflows' actions. The shared e-skylab workflows are pinned by commit SHA
+# and their release (# vX.Y.Z); Dependabot moves such a pin to e-skylab's
+# newest release. PR titles follow Conventional Commits (pr.yml, ADR 0103):
+# build(deps) for libraries and images, ci for actions.
 version: 2
 updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      maven:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker-images:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "build"
+      include: "scope"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
