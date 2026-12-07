@@ -1,10 +1,9 @@
 package com.weblab.rplace.weblab.rplace;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -13,6 +12,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -28,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the request latency histogram (the platform's buckets) is on the management port.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureObservability
+@AutoConfigureMetrics
+@AutoConfigureTracing
 @Import(PostgresTestcontainer.class)
 @ActiveProfiles("test")
 @TestPropertySource(properties = "management.server.port=0")
@@ -57,13 +59,13 @@ class ObservabilityTests {
 		assertThat(response.statusCode()).isEqualTo(200);
 		assertThat(response.headers().firstValue("X-Request-Id")).hasValue("probe-1");
 		JsonNode access = accessLine(output, "probe-1").orElseThrow();
-		assertThat(access.get("level").asText()).isEqualTo("info");
-		assertThat(access.get("service").asText()).isEqualTo("place");
-		assertThat(access.get("method").asText()).isEqualTo("GET");
-		assertThat(access.get("route").asText()).isEqualTo("/api/auth/mode");
+		assertThat(access.get("level").asString()).isEqualTo("info");
+		assertThat(access.get("service").asString()).isEqualTo("place");
+		assertThat(access.get("method").asString()).isEqualTo("GET");
+		assertThat(access.get("route").asString()).isEqualTo("/api/auth/mode");
 		assertThat(access.get("status").asInt()).isEqualTo(200);
-		assertThat(access.get("trace_id").asText()).isEqualTo(TRACE_ID);
-		assertThat(access.get("span_id").asText()).matches("[0-9a-f]{16}").isNotEqualTo("00f067aa0ba902b7");
+		assertThat(access.get("trace_id").asString()).isEqualTo(TRACE_ID);
+		assertThat(access.get("span_id").asString()).matches("[0-9a-f]{16}").isNotEqualTo("00f067aa0ba902b7");
 		assertThat(access.toString()).doesNotContain("secret").doesNotContain("127.0.0.1");
 	}
 
@@ -74,7 +76,7 @@ class ObservabilityTests {
 		String id = response.headers().firstValue("X-Request-Id").orElseThrow();
 		assertThat(id).isNotEqualTo("bad id").matches("[0-9a-f-]{36}");
 		JsonNode access = accessLine(output, id).orElseThrow();
-		assertThat(access.get("trace_id").asText()).matches("[0-9a-f]{32}");
+		assertThat(access.get("trace_id").asString()).matches("[0-9a-f]{32}");
 	}
 
 	@Test
@@ -110,7 +112,7 @@ class ObservabilityTests {
 		for (int attempt = 0; attempt < 20; attempt++) {
 			for (String line : output.getOut().lines().filter(l -> l.startsWith("{")).toList()) {
 				JsonNode node = json.readTree(line);
-				if (requestId.equals(node.path("request_id").asText()) && node.has("route")) {
+				if (requestId.equals(node.path("request_id").asString()) && node.has("route")) {
 					return Optional.of(node);
 				}
 			}

@@ -1,7 +1,5 @@
 package com.weblab.rplace.weblab.rplace.core.observability;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,18 +11,23 @@ import org.springframework.boot.logging.LoggingInitializationContext;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.PropertiesLoaderUtils;
+import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.mock.env.MockEnvironment;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 
-import static net.logstash.logback.argument.StructuredArguments.kv;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The log lines (logback-spring.xml; README, "Loglar ve izler"): one JSON object per line on
- * stdout with the platform's field names, trace_id/span_id from Micrometer Tracing's MDC keys,
- * and no other MDC value.
+ * The log lines (application.properties, PlaceLogFormat; README, "Loglar ve izler"): one JSON
+ * object per line on stdout with the platform's field names, request_id, trace_id and span_id
+ * from the log context and no other context value; plain lines in the dev profile.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class JsonLogTests {
@@ -38,12 +41,8 @@ class JsonLogTests {
 	private final LoggingSystem loggingSystem = LoggingSystem.get(getClass().getClassLoader());
 
 	@BeforeEach
-	void initializeLikeTheApplication() {
-		// The application's own logging setup, as Spring Boot runs it at startup (no dev profile).
-		MockEnvironment environment = new MockEnvironment().withProperty("spring.application.name", "place");
-		loggingSystem.cleanUp();
-		loggingSystem.beforeInitialize();
-		loggingSystem.initialize(new LoggingInitializationContext(environment), "classpath:logback-spring.xml", null);
+	void initializeLikeTheApplication() throws Exception {
+		initialize(applicationProperties("application.properties"));
 	}
 
 	@AfterEach
@@ -54,58 +53,65 @@ class JsonLogTests {
 	}
 
 	@Test
-	void aLineInARequestHasEveryField(CapturedOutput output) throws Exception {
+	void aLineInARequestHasEveryField(CapturedOutput output) {
 		MDC.put("request_id", "req-1");
-		MDC.put("traceId", TRACE_ID);
-		MDC.put("spanId", SPAN_ID);
+		MDC.put("trace_id", TRACE_ID);
+		MDC.put("span_id", SPAN_ID);
 		MDC.put("somethingElse", "not logged");
 		LoggerFactory.getLogger("place.test").warn("pixel refused for {}", "reason");
 
 		JsonNode line = lastLine(output);
-		assertThat(line.get("time").asText()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z");
-		assertThat(line.get("level").asText()).isEqualTo("warn");
-		assertThat(line.get("msg").asText()).isEqualTo("pixel refused for reason");
-		assertThat(line.get("service").asText()).isEqualTo("place");
-		assertThat(line.get("request_id").asText()).isEqualTo("req-1");
-		assertThat(line.get("trace_id").asText()).isEqualTo(TRACE_ID);
-		assertThat(line.get("span_id").asText()).isEqualTo(SPAN_ID);
-		assertThat(fieldNames(line)).doesNotContain("traceId", "spanId", "somethingElse", "@timestamp", "message",
-				"level_value", "@version", "thread_name");
+		assertThat(line.get("time").asString()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z");
+		assertThat(line.get("level").asString()).isEqualTo("warn");
+		assertThat(line.get("msg").asString()).isEqualTo("pixel refused for reason");
+		assertThat(line.get("service").asString()).isEqualTo("place");
+		assertThat(line.get("logger").asString()).isEqualTo("place.test");
+		assertThat(line.get("request_id").asString()).isEqualTo("req-1");
+		assertThat(line.get("trace_id").asString()).isEqualTo(TRACE_ID);
+		assertThat(line.get("span_id").asString()).isEqualTo(SPAN_ID);
+		assertThat(fieldNames(line)).containsExactly("time", "level", "msg", "service", "logger", "request_id",
+				"trace_id", "span_id");
 	}
 
 	@Test
-	void aLineOutsideARequestHasNoCorrelationFields(CapturedOutput output) throws Exception {
+	void aLineOutsideARequestHasNoCorrelationFields(CapturedOutput output) {
 		LoggerFactory.getLogger("place.test").info("started");
 
 		JsonNode line = lastLine(output);
-		assertThat(line.get("level").asText()).isEqualTo("info");
-		assertThat(fieldNames(line)).contains("time", "level", "msg", "service")
-				.doesNotContain("request_id", "trace_id", "span_id");
+		assertThat(line.get("level").asString()).isEqualTo("info");
+		assertThat(fieldNames(line)).containsExactly("time", "level", "msg", "service", "logger");
 	}
 
 	@Test
-	void keyValueArgumentsAreFieldsAndPlainArgumentsAreNot(CapturedOutput output) throws Exception {
+	void keyValuePairsAreFieldsAndPlainArgumentsAreNot(CapturedOutput output) {
 		Logger log = LoggerFactory.getLogger("place.test");
-		log.info("{} {}", kv("route", "/api/x/{id}"), kv("status", 200));
+		log.atInfo().addKeyValue("route", "/api/x/{id}").addKeyValue("status", 200).addKeyValue("duration_ms", 3L)
+				.log("access");
 		JsonNode access = lastLine(output);
-		assertThat(access.get("route").asText()).isEqualTo("/api/x/{id}");
+		assertThat(access.get("route").asString()).isEqualTo("/api/x/{id}");
+		assertThat(access.get("status").isNumber()).isTrue();
 		assertThat(access.get("status").asInt()).isEqualTo(200);
+		assertThat(access.get("duration_ms").asLong()).isEqualTo(3L);
 
 		log.info("plain {}", "argument");
 		assertThat(fieldNames(lastLine(output))).doesNotContain("argument");
 	}
 
 	@Test
-	void anErrorHasItsStackTrace(CapturedOutput output) throws Exception {
-		LoggerFactory.getLogger("place.test").error("failed", new IllegalStateException("cause"));
+	void anErrorHasItsStackTrace(CapturedOutput output) {
+		LoggerFactory.getLogger("place.test").error("failed", new IllegalStateException("outer",
+				new IllegalArgumentException("root cause")));
 
 		JsonNode line = lastLine(output);
-		assertThat(line.get("level").asText()).isEqualTo("error");
-		assertThat(line.get("stack_trace").asText()).contains("IllegalStateException");
+		assertThat(line.get("level").asString()).isEqualTo("error");
+		assertThat(line.get("msg").asString()).isEqualTo("failed");
+		String stackTrace = line.get("stack_trace").asString();
+		// Root cause first (logging.structured.json.stacktrace.root).
+		assertThat(stackTrace.indexOf("root cause")).isLessThan(stackTrace.indexOf("outer"));
 	}
 
 	@Test
-	void everyLineIsOneJsonObject(CapturedOutput output) throws Exception {
+	void everyLineIsOneJsonObject(CapturedOutput output) {
 		Logger log = LoggerFactory.getLogger("place.test");
 		log.info("first\nsecond");
 		log.debug("not at info");
@@ -117,14 +123,38 @@ class JsonLogTests {
 		}
 	}
 
-	private JsonNode lastLine(CapturedOutput output) throws Exception {
+	@Test
+	void theDevProfileKeepsPlainLines(CapturedOutput output) throws Exception {
+		loggingSystem.cleanUp();
+		Properties dev = applicationProperties("application.properties");
+		dev.putAll(applicationProperties("application-dev.properties"));
+		initialize(dev);
+
+		LoggerFactory.getLogger("place.test").info("plain line");
+
+		String last = output.getOut().lines().filter(l -> !l.isBlank()).reduce((a, b) -> b).orElseThrow();
+		assertThat(last).contains("plain line").doesNotStartWith("{");
+	}
+
+	private void initialize(Properties properties) {
+		// The application's own logging setup, as Spring Boot runs it at startup.
+		MockEnvironment environment = new MockEnvironment();
+		environment.getPropertySources().addFirst(new PropertiesPropertySource("application", properties));
+		loggingSystem.cleanUp();
+		loggingSystem.beforeInitialize();
+		loggingSystem.initialize(new LoggingInitializationContext(environment), null, null);
+	}
+
+	private static Properties applicationProperties(String name) throws Exception {
+		return PropertiesLoaderUtils.loadProperties(new ClassPathResource(name));
+	}
+
+	private JsonNode lastLine(CapturedOutput output) {
 		List<String> lines = output.getOut().lines().filter(l -> !l.isBlank()).toList();
 		return json.readTree(lines.get(lines.size() - 1));
 	}
 
 	private static List<String> fieldNames(JsonNode line) {
-		List<String> names = new ArrayList<>();
-		line.fieldNames().forEachRemaining(names::add);
-		return names;
+		return new ArrayList<>(line.propertyNames());
 	}
 }

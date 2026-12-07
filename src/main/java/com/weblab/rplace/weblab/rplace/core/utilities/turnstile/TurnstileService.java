@@ -1,11 +1,11 @@
 package com.weblab.rplace.weblab.rplace.core.utilities.turnstile;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 
@@ -17,11 +17,11 @@ public class TurnstileService {
     private final String secretKey;
 
     // From Boot's builder, so the call is observed and carries traceparent.
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
 
-    public TurnstileService(@Value("${turnstile.secret-key}") String secretKey, RestTemplateBuilder restTemplateBuilder) {
+    public TurnstileService(@Value("${turnstile.secret-key}") String secretKey, RestClient.Builder restClientBuilder) {
         this.secretKey = secretKey;
-        this.restTemplate = restTemplateBuilder.build();
+        this.restClient = restClientBuilder.build();
     }
 
     public boolean verifyToken(String token) {
@@ -32,7 +32,11 @@ public class TurnstileService {
         map.add("response", token);
 
         try {
-            Map response = restTemplate.postForObject(VERIFY_URL, map, Map.class);
+            Map response = restClient.post().uri(VERIFY_URL)
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(map)
+                    .retrieve()
+                    .body(Map.class);
             return (Boolean) response.get("success");
         } catch (Exception e) {
             return false;

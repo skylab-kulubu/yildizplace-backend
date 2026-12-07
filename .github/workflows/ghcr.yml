@@ -7,8 +7,10 @@ name: GHCR
 #   main). main no longer pushes latest: latest moves only with a release (surum.yml).
 # production: when a push to main has tested this tree green (checks.yml's gate job) and that
 #   commit's sha-<7> image exists, it is promoted as is (same digest) to production and sha-<7>: no
-#   rebuild. Otherwise (a hotfix straight on production) the tree is built. Then the production
-#   Dokploy hook deploys it (the production application still pulls :production).
+#   rebuild. Otherwise (a hotfix straight on production) the tree is built. The production Dokploy
+#   application pins the image by digest (since the 2026-12-05 release); the release wizard writes
+#   the digest and deploys, so no production hook is called here: it would deploy the old digest
+#   again.
 on:
   push:
     branches: [main, production]
@@ -33,5 +35,3 @@ jobs:
       kaynak_bulma: gate-kosusu
       gate_is_akisi: checks.yml
       gate_isi: gate
-    secrets:
-      production_kancasi: ${{ secrets.DOKPLOY_DEPLOY_HOOK }}

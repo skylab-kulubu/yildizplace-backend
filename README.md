@@ -13,7 +13,7 @@
   <p>
     <a href="https://place.yildizskylab.com"><img src="https://img.shields.io/badge/Canlı-place.yildizskylab.com-003694?style=for-the-badge" alt="Canlı" /></a>
     <img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 21" />
-    <img src="https://img.shields.io/badge/Spring_Boot-3.3.2-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 3.3.2" />
+    <img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 4.2.0" />
     <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
     <a href="https://github.com/skylab-kulubu/yildizplace-backend/pkgs/container/yildizplace-backend"><img src="https://img.shields.io/badge/GHCR-yildizplace--backend-2496ED?style=flat-square&logo=docker&logoColor=white" alt="GHCR imajı" /></a>
   </p>
@@ -144,15 +144,15 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 | Katman | Seçim |
 |---|---|
 | Dil | Java (kaynak seviyesi 17; imaj ve CI JDK 21, `eclipse-temurin:21-jre-alpine`) |
-| Çatı | Spring Boot 3.3.2 (Web, WebSocket, Data JPA, Security, Validation, Mail) |
+| Çatı | Spring Boot 4.2.0 (Web MVC, WebSocket, Data JPA, Security, Validation, Mail) |
 | Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Hibernate `ddl-auto=update` ile |
 | Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
-| OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.38.2 |
+| OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.39.1 |
 | Hız sınırı | Bucket4j 8.7.0 |
-| Gözlemlenebilirlik | Micrometer (Prometheus), Micrometer Tracing + OpenTelemetry (OTLP), logstash-logback-encoder 8.0 (JSON log) |
+| Gözlemlenebilirlik | Micrometer (Prometheus), Micrometer Tracing + OpenTelemetry (OTLP), Spring Boot yapılandırılmış log (JSON) |
 | Bot koruması | Cloudflare Turnstile |
 | Derleme | Maven (`mvnw` dahil), çok aşamalı Dockerfile (`maven:3.9.6-eclipse-temurin-21`) |
-| Test | JUnit 5, Testcontainers 1.21.4 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.8 |
+| Test | JUnit 6, Testcontainers 2.0.5 (Postgres 17, `mock-oauth2-server`), GreenMail 2.1.8 |
 
 ## Mimari
 
@@ -296,7 +296,8 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `OTEL_SERVICE_NAME` | hayır | `place` | Her JSON log satırının `service` alanı ve izlerin `service.name`'i (aşağıda "Loglar ve izler"). Production: `place` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | hayır | | İzlerin OTLP/HTTP ile gönderildiği collector (`http://otel-collector:4318`; `/v1/traces` eklenir). Tanımsız ya da boşsa dışa aktarıcı hiç kurulmaz, hiçbir yere bağlanılmaz; `traceparent` ve loglardaki `trace_id` yine çalışır |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | hayır | | Yalnız izlerin tam adresi (olduğu gibi kullanılır); verilirse `OTEL_EXPORTER_OTLP_ENDPOINT`'in önüne geçer |
-| `OTEL_RESOURCE_ATTRIBUTES` | hayır | | İzlere eklenen nitelikler, `anahtar=değer` virgülle (`deployment.environment.name=production`). `service.name` buradan okunmaz |
+| `OTEL_RESOURCE_ATTRIBUTES` | hayır | | İzlere eklenen nitelikler, `anahtar=değer` virgülle (`deployment.environment.name=production`). Servis adı için `OTEL_SERVICE_NAME` kullanılır (ikisi de varsa o geçer) |
+| `OTEL_TRACES_SAMPLER` | hayır | `parentbased_always_on` | Örnekleme. Varsayılan: her iz tutulur, gelen `traceparent` örneklenmemiş diyorsa o istek de tutulmaz |
 
 ### Giriş
 
@@ -359,11 +360,11 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 
 Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 
-- **Loglar** stdout'a, satır başına bir JSON nesnesi (`logback-spring.xml`, logstash-logback-encoder); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
+- **Loglar** stdout'a, satır başına bir JSON nesnesi (Spring Boot'un yapılandırılmış logu, platformun alanlarıyla: `PlaceLogFormat`); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
 - **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. Async istekler (SockJS'in HTTP aktarımları) satırını istek bitince yazar. `GET /health` ve yönetim portu erişim satırı yazmaz.
 - Loglara sır, token, parola, ham IP, e-posta adresi ve sorgu dizesi yazılmaz.
 - **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine eklenir (Cloudflare'e gitmez).
-- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_TRACES_SAMPLER` okunmaz. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez.
+- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_PROPAGATORS`); loglar OTLP ile gönderilmez, stdout'tan okunur.
 
 #### Bakım
 
@@ -487,7 +488,7 @@ Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır
 ## Dağıtım
 
 - **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sandbox` ve `:sha-<7>`. Canlıya dokunmaz.
-- **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir); ardından `DOKPLOY_DEPLOY_HOOK` repo sırrı tanımlıysa Dokploy deploy webhook'u çağrılır.
+- **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir). Production kancası çağrılmaz: Dokploy uygulamasının imaj alanı özete sabit (ADR 0103 karar 6), yeni özeti yayın sihirbazı yazar ve dağıtır; kanca eski özeti yeniden dağıtırdı.
 - **Sürüm:** yayından sonra `vX.Y.Z` GitHub Release'i açılır; `surum.yml` aynı imaja `vX.Y.Z` (ve `vX.Y`, `vX`, `latest`) ekler, derlemez. Not ve sürüm Conventional Commits PR başlıklarından hesaplanır.
 - Yayın, `main`'den `production`'a tek bir squash PR ile yapılır. Place'in sandbox ortamı yoktur.
 - Uygulama etkinlik uygulamalarının ayrı Dokploy projesinde çalışır (ADR-0057); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).

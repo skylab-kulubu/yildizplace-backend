@@ -20,7 +20,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerMapping;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -113,6 +112,7 @@ class RequestIdFilterTests {
 				.doesNotContain("someone").doesNotContain("secret");
 		assertThat(line.getMDCPropertyMap()).containsKey("request_id");
 		assertThat(fieldNames(line)).containsExactly("method", "route", "status", "duration_ms");
+		assertThat(line.getKeyValuePairs().get(2).value).isEqualTo(200);
 	}
 
 	@Test
@@ -207,9 +207,8 @@ class RequestIdFilterTests {
 		return response;
 	}
 
+	// The line's key-value pairs: its JSON fields (PlaceLogFormat).
 	private static List<String> fieldNames(ILoggingEvent line) {
-		return Arrays.stream(line.getArgumentArray())
-				.map(argument -> argument.toString().split("=", 2)[0])
-				.toList();
+		return line.getKeyValuePairs().stream().map(pair -> pair.key).toList();
 	}
 }

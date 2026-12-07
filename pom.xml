@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>3.3.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.weblab.rplace</groupId>
@@ -15,15 +15,12 @@
 	<description>rplace for weblab</description>
 	<properties>
 		<java.version>17</java.version>
-		<!-- 1.21.4+ speaks the Docker Engine 29 API (minimum API 1.44) -->
-		<testcontainers.version>1.21.4</testcontainers.version>
+		<!-- 2.1.8: later releases offer STARTTLS with a self-signed certificate, which the mail sender (STARTTLS on, as in production) then refuses -->
 		<greenmail.version>2.1.8</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
-		<oauth2-oidc-sdk.version>11.38.2</oauth2-oidc-sdk.version>
-		<!-- springdoc 2.6 is the line for Spring Boot 3.3 -->
-		<springdoc.version>2.6.0</springdoc.version>
-		<!-- JSON console logs (logback); 8.x is the line for logback 1.5 -->
-		<logstash-logback-encoder.version>8.0</logstash-logback-encoder.version>
+		<oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
+		<!-- springdoc 3.2 is the line for Spring Boot 4.2 -->
+		<springdoc.version>3.2.1</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -36,7 +33,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web</artifactId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -68,20 +65,27 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
-		<!-- Traces: W3C traceparent in and out, traceId/spanId in the logs' MDC (Micrometer Tracing over OpenTelemetry) -->
+		<!-- Traces (README, "Loglar ve izler"): Micrometer Tracing over OpenTelemetry, W3C traceparent in and
+		     out, trace_id/span_id in the log context. Spring Boot reads the standard OTEL_* variables itself; the
+		     OTLP/HTTP span exporter exists only when OTEL_EXPORTER_OTLP_ENDPOINT is set. This is
+		     spring-boot-starter-opentelemetry without its OTLP metrics registry, which would push metrics to
+		     localhost:4318 by default: metrics stay on /actuator/prometheus. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-tracing-bridge-otel</artifactId>
 		</dependency>
-		<!-- The OTLP/HTTP span exporter; created only when OTEL_EXPORTER_OTLP_ENDPOINT is set (TracingConfig) -->
 		<dependency>
 			<groupId>io.opentelemetry</groupId>
 			<artifactId>opentelemetry-exporter-otlp</artifactId>
 		</dependency>
+		<!-- RestClient.Builder: outgoing calls (Turnstile) are observed and carry traceparent; TestRestTemplate runs on it too -->
 		<dependency>
-			<groupId>net.logstash.logback</groupId>
-			<artifactId>logstash-logback-encoder</artifactId>
-			<version>${logstash-logback-encoder.version}</version>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-restclient</artifactId>
 		</dependency>
 		<!-- The API description (OpenAPI 3) at /v3/api-docs; the starter without Swagger UI -->
 		<dependency>
@@ -96,9 +100,26 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
+		<!-- Spring Boot 4 splits the test support by technology: MockMvc, the actuator (metrics),
+		     TestRestTemplate, and tracing (@AutoConfigureTracing) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-resttestclient</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -108,12 +129,12 @@
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>junit-jupiter</artifactId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>postgresql</artifactId>
+			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

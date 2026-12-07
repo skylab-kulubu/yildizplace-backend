@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.slf4j.event.Level;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -19,8 +20,6 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
-
-import static net.logstash.logback.argument.StructuredArguments.kv;
 
 /**
  * Every request has an id: the X-Request-Id it came with when that is 1 to 128 of
@@ -98,13 +97,14 @@ public class RequestIdFilter extends OncePerRequestFilter {
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
         String route = pattern instanceof String matched && !matched.isEmpty() && !matched.equals(RESOURCE_PATTERN)
                 ? matched : UNMATCHED;
-        Object[] fields = {kv("method", request.getMethod()), kv("route", route), kv("status", status),
-                kv("duration_ms", (System.nanoTime() - start) / 1_000_000)};
-        if (status >= 500) {
-            log.error("{} {} {} {}", fields);
-        } else {
-            log.info("{} {} {} {}", fields);
-        }
+        long durationMs = (System.nanoTime() - start) / 1_000_000;
+        // Key-value pairs become the line's fields (PlaceLogFormat); msg repeats them for a reader.
+        log.atLevel(status >= 500 ? Level.ERROR : Level.INFO)
+                .addKeyValue("method", request.getMethod())
+                .addKeyValue("route", route)
+                .addKeyValue("status", status)
+                .addKeyValue("duration_ms", durationMs)
+                .log("method={} route={} status={} duration_ms={}", request.getMethod(), route, status, durationMs);
     }
 
     /** The access line of an async request, with the request's log context, once it has completed. */
