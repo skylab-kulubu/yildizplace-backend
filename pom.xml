@@ -65,6 +65,39 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
+		<!-- Traces (README, "Loglar ve izler"): Micrometer Tracing over OpenTelemetry, W3C traceparent in and
+		     out, trace_id/span_id in the log context. Spring Boot reads the standard OTEL_* variables itself; the
+		     OTLP/HTTP span exporter exists only when OTEL_EXPORTER_OTLP_ENDPOINT is set. This is
+		     spring-boot-starter-opentelemetry without its OTLP metrics registry, which would push metrics to
+		     localhost:4318 by default: metrics stay on /actuator/prometheus. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-otel</artifactId>
+		</dependency>
+		<!-- The exporter sends with the JDK's HTTP client instead of OkHttp (which brings the Kotlin standard library) -->
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-otlp</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>io.opentelemetry</groupId>
+					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+		</dependency>
+		<!-- RestClient.Builder: outgoing calls (Turnstile) are observed and carry traceparent; TestRestTemplate runs on it too -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-restclient</artifactId>
+		</dependency>
 		<!-- The API description (OpenAPI 3) at /v3/api-docs; the starter without Swagger UI -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -78,8 +111,8 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
-		<!-- Spring Boot 4 splits the test support by technology: MockMvc, the actuator (metrics), and
-		     TestRestTemplate (with the RestTemplate support it runs on) -->
+		<!-- Spring Boot 4 splits the test support by technology: MockMvc, the actuator (metrics),
+		     TestRestTemplate, and tracing (@AutoConfigureTracing) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
@@ -97,7 +130,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-restclient</artifactId>
+			<artifactId>spring-boot-micrometer-tracing-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
