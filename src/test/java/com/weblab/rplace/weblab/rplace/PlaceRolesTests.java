@@ -363,7 +363,7 @@ class PlaceRolesTests {
 
 		mockMvc.perform(post("/api/users/removeModerator").param("schoolMail", schoolMail).cookie(admin))
 				.andExpect(status().isNotFound());
-		// Left for ticket 05, which moves these roles to Keycloak.
+		// The row stays in the authorities table, which no longer grants anything (ADR 0060).
 		assertThat(rolesInDatabase(schoolMail)).containsExactlyInAnyOrder("ROLE_USER", "ROLE_MODERATOR");
 	}
 

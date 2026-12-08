@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Place's login cookies are SameSite=Lax, Secure and HttpOnly however they are set
- * or deleted (ticket 08). Lax, not Strict: the frontend's middleware reads them on
+ * or deleted. Lax, not Strict: the frontend's middleware reads them on
  * top-level navigations, also from a link in a mail client on another site.
  *
  * <p>With Lax a page on another site cannot make the browser send them with a POST;

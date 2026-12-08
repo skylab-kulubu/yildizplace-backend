@@ -60,7 +60,7 @@ public class UserManager implements UserService, UserDetailsService {
             return new ErrorResult(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL);
         }
 
-        // Bans first: a banned person or address gets no mail (ticket 08).
+        // Bans first: a banned person or address gets no mail.
         if (banService.isIpAddressBanned(ipAddress)) {
             return new ErrorResult(Messages.ipBanned, ErrorCodes.BANNED);
         }

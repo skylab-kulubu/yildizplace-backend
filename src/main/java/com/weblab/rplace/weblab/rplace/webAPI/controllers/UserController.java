@@ -29,7 +29,7 @@ public class UserController {
 
     // Requests that still carry the address or the link in the query string, where access logs,
     // browser history and Referer headers keep it. Counted and logged without the value; the GET
-    // form goes once the frontend sends POST bodies (ticket 07).
+    // form goes once the frontend sends POST bodies.
     private final AtomicLong registerQueryStringUses = new AtomicLong();
     private final AtomicLong loginQueryStringUses = new AtomicLong();
     private final AtomicLong getLogoutUses = new AtomicLong();
@@ -98,7 +98,7 @@ public class UserController {
     }
 
     // Ends the Place session only; the e-skylab session in Keycloak stays. The logout is the form POST to
-    // /api/auth/eskylab/logout (ADR 0060, 2026-12-04), for a mail session too; this GET stays for the
+    // /api/auth/eskylab/logout (ADR 0060), for a mail session too; this GET stays for the
     // live frontend, counted in the log and answered with a Deprecation header, and goes once it moved.
     @GetMapping("/logout")
     public Result logoutUser(HttpServletRequest request, HttpServletResponse response){

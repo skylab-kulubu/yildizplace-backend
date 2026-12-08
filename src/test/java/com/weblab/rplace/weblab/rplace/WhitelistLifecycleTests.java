@@ -23,8 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Whitelist entries are revoked and restored, never deleted (ADR 0042, data
- * lifecycle 06): a revoked entry keeps its row with when and by whom, stops
+ * Whitelist entries are revoked and restored, never deleted (ADR 0042): a
+ * revoked entry keeps its row with when and by whom, stops
  * counting at once, and a moderator can bring it back. Only moderators and admins
  * see or change the list.
  */
