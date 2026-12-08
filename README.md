@@ -372,7 +372,7 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 
 #### Saklama ve imha
 
-Kişisel verinin ne kadar saklanacağını ve süresi dolunca nasıl imha edileceğini platform belirler ([ADR 0062](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0062-retention-periods-and-periodic-destruction.md)); Place'in satırları günlük bir işle uygulanır (`core/retention`). Place sürekli çalıştığı için süreler kayar: her satırın kendi zamanından ya da kişinin son etkinliğinden (son giriş, son piksel; hangisi yeniyse) sayılır. `EVENT_ENDED_AT` verilirse süre ondan da sayılır, geç olan geçerlidir. Yasağı süren hesaba ve son 90 günde etkin hesaba hiç dokunulmaz.
+Kişisel verinin ne kadar saklanacağını ve süresi dolunca nasıl imha edileceğini platform belirler ([ADR 0062](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0062-retention-periods-and-periodic-destruction.md)); bu kararın Place'e ait süreleri günlük bir işle uygulanır (`core/retention`). Place sürekli çalıştığı için süreler kayar: her satırın kendi zamanından ya da kişinin son etkinliğinden (son giriş, son piksel; hangisi yeniyse) sayılır. `EVENT_ENDED_AT` verilirse süre ondan da sayılır, geç olan geçerlidir. Yasağı süren hesaba ve son 90 günde etkin hesaba hiç dokunulmaz.
 
 | Kural | Ne | Süre | Ne olur |
 |---|---|---|---|
