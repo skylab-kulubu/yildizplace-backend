@@ -34,7 +34,7 @@ import java.time.Clock;
  * elevated e-skylab session. The user's rows in the authorities table grant nothing.
  * An elevated session past its end is deleted and the request is refused with 401.
  *
- * <p>Bans hold on every request (ticket 08): the session of a banned user is ended
+ * <p>Bans hold on every request: the session of a banned user is ended
  * (row and cookies) and the request goes on without it; a session used from a
  * banned address is left out of this request but kept. Endpoints that need a
  * session then answer 403 with the reason (BannedRequestEntryPoint); public ones

@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * A scheduled job removes what has ended but would otherwise stay in the database
- * (ticket 08): elevated sessions past their end that nobody used again, and
+ * A scheduled job removes what has ended but would otherwise stay in the database:
+ * elevated sessions past their end that nobody used again, and
  * e-skylab login attempts nobody came back from. It also hashes any login value
  * still stored in the clear.
  */

@@ -8,8 +8,8 @@ import java.util.List;
 
 /**
  * The whitelist. Entries are revoked and restored, never deleted (ADR 0042); only
- * entries that are not revoked count. Nothing adds entries over HTTP (removed in
- * ticket 01 of ADR 0060), and no login reads the list today.
+ * entries that are not revoked count. Nothing adds entries over HTTP (the add
+ * endpoint was removed with the e-skylab login, ADR 0060), and no login reads the list today.
  */
 public interface WhitelistedMailService {
 
