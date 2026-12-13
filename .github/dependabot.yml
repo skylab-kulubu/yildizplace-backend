@@ -28,6 +28,27 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Production runs only long-term-support (LTS) Java releases, and the build uses the same Java
+    # release as the runtime (21 today).
+    # maven: Dependabot reads the Java release in a tag like 3.9.16-eclipse-temurin-21 as a build
+    # number (version 3.9.16.21) and would move it to the newest Java with a Maven update. A version
+    # range cannot say "Java stays 21", so Maven tag updates are ignored: the tag is kept, its digest
+    # still updates (Java 21 security fixes arrive that way), and a Maven release is taken by hand
+    # with the -eclipse-temurin-21 tag.
+    # eclipse-temurin: Java releases that are not LTS (22-24, 26-28, 30 and up) are ignored; an LTS
+    # major (25, 29) still comes in the major group, and the build image must then move with it.
+    # https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#ignore--
+    ignore:
+      - dependency-name: "maven"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "eclipse-temurin"
+        versions:
+          - ">= 22, < 25"
+          - ">= 26, < 29"
+          - ">= 30"
     groups:
       docker-images:
         patterns:
