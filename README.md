@@ -237,7 +237,7 @@ RabbitMQ ya da başka bir mesaj kuyruğu yoktur. Tek olay kanalı tuval soketidi
 
 ### Gereksinimler
 
-- JDK 17 ya da üstü (imaj ve CI JDK 21 kullanır)
+- JDK 21 (imaj ve CI de JDK 21 kullanır)
 - Maven (ya da depodaki `./mvnw`)
 - PostgreSQL 17
 - Docker (testler Testcontainers ile gerçek bir Postgres açar; yerel çalıştırma için de kullanılır)
