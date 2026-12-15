@@ -13,9 +13,9 @@ RUN mvn -B clean package -DskipTests
 # so the build takes the Alpine 3.24 branch's security fixes (busybox, openssl, sqlite)
 # that came after the base image was built. The build cache keeps that step as long
 # as its text and the base image stay the same, so a newer fix is taken only when
-# the date below changes.
+# the value below changes: ghcr.yml passes the week of the build.
 FROM eclipse-temurin:21.0.13.1_2-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
-ARG ALPINE_FIXES_AS_OF=2026-12-15
+ARG ALPINE_FIXES_AS_OF=unset
 RUN echo "Alpine fixes as of ${ALPINE_FIXES_AS_OF}" \
  && apk upgrade --no-cache \
  && addgroup -S -g 10001 place && adduser -S -D -H -u 10001 -G place -s /sbin/nologin place
