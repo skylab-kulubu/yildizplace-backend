@@ -23,7 +23,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The week of the build (2026-W51): the Dockerfile takes Alpine's security fixes once a week
+  # instead of keeping the cached step.
+  hafta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hafta: ${{ steps.hafta.outputs.hafta }}
+    steps:
+      - id: hafta
+        run: echo "hafta=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
+
   imaj:
+    needs: hafta
     permissions:
       contents: read
       packages: write
@@ -39,3 +51,4 @@ jobs:
       kaynak_bulma: gate-kosusu
       gate_is_akisi: checks.yml
       gate_isi: gate
+      derleme_argumanlari: ALPINE_FIXES_AS_OF=${{ needs.hafta.outputs.hafta }}
