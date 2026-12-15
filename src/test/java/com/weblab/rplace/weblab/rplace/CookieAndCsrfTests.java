@@ -8,17 +8,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.List;
 
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.placeClientRoles;
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -134,6 +139,34 @@ class CookieAndCsrfTests {
 				.andExpect(status().isOk())
 				.andExpect(header().string("Access-Control-Allow-Origin", "https://place.yildizskylab.com"))
 				.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+	}
+
+	@Test
+	void theFrontendCanReadARefusal() throws Exception {
+		// Without these headers the browser hides the status and the body from the frontend.
+		for (MockHttpServletRequestBuilder refused : List.of(
+				post("/api/pixels/addProtectedPixel").contentType(MediaType.APPLICATION_JSON).content("{}"),
+				get("/api/pixels/getBoard"))) {
+			mockMvc.perform(refused.header("Origin", "https://place.yildizskylab.com"))
+					.andExpect(status().isForbidden())
+					.andExpect(header().string("Access-Control-Allow-Origin", "https://place.yildizskylab.com"))
+					.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+		}
+		mockMvc.perform(delete("/api/auth/mode").header("Origin", "https://place.yildizskylab.com"))
+				.andExpect(status().isMethodNotAllowed())
+				.andExpect(header().string("Access-Control-Allow-Origin", "https://place.yildizskylab.com"));
+	}
+
+	@Test
+	void theFrontendCanReadThatAnElevatedSessionEnded() throws Exception {
+		Cookie moderator = moderatorSession("cors.biten@std.yildiz.edu.tr");
+		database.update("UPDATE user_tokens SET expires_at = now() - interval '1 day' WHERE role = 'ROLE_MODERATOR' "
+				+ "AND user_id = (SELECT id FROM users WHERE school_mail = 'cors.biten@std.yildiz.edu.tr')");
+
+		mockMvc.perform(get("/api/auth/session").cookie(moderator).header("Origin", "https://place.yildizskylab.com"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(header().string("Access-Control-Allow-Origin", "https://place.yildizskylab.com"))
+				.andExpect(jsonPath("$.code").value("session_ended"));
 	}
 
 	private static ResultActions assertLoginCookie(ResultActions response, String name) throws Exception {
