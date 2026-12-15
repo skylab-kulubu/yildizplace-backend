@@ -466,6 +466,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `LegacyCookieDomainTests` | Ad taşınırken çerezlerin yeni `Domain`'e taşınması |
 | `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
 | `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
+| `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı |
 | `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
