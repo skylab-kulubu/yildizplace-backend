@@ -1,5 +1,6 @@
 package com.weblab.rplace.weblab.rplace.core.configs;
 
+import io.swagger.v3.core.util.ObjectMapperFactory;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
@@ -16,6 +17,10 @@ public class OpenApiConfig {
 
     @Bean
     public OpenAPI placeOpenApi() {
+        // swagger-core reads the classes with Jackson 3, which also takes constructor parameter names
+        // as properties (an extra write-only "isUsed" on UserToken). With Jackson 2's defaults the
+        // description stays the one Spring Boot 3 produced.
+        ObjectMapperFactory.setJackson2Compatibility(true);
         return new OpenAPI()
                 .info(new Info()
                         .title("YıldızPlace API")

@@ -147,7 +147,7 @@ class WebSocketClientSendTests {
 	/** SUBSCRIBE is handled on another thread: broadcast until the viewer hears it. */
 	private void awaitSubscription(Stomp viewer, String destination) throws InterruptedException {
 		for (int i = 0; i < 50; i++) {
-			messagingTemplate.convertAndSend(destination, Map.of("warmup", i));
+			messagingTemplate.convertAndSend(destination, (Object) Map.of("warmup", i));
 			Frame frame = viewer.poll(200, MILLISECONDS);
 			if (frame != null) {
 				assertThat(frame.command()).isEqualTo("MESSAGE");

@@ -5,7 +5,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * A scheduled job removes what has ended but would otherwise stay in the database
- * (ticket 08): elevated sessions past their end that nobody used again, and
+ * A scheduled job removes what has ended but would otherwise stay in the database:
+ * elevated sessions past their end that nobody used again, and
  * e-skylab login attempts nobody came back from. It also hashes any login value
  * still stored in the clear.
  */

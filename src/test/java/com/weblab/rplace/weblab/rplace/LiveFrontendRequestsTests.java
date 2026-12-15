@@ -8,7 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @Import(PostgresTestcontainer.class)
 @ActiveProfiles("test")
 class LiveFrontendRequestsTests {
@@ -73,7 +75,7 @@ class LiveFrontendRequestsTests {
 		assertThat(asked.getHeaders().getFirst("Deprecation")).isEqualTo("true");
 		assertThat(opened.getHeaders().getFirst("Deprecation")).isEqualTo("true");
 		// Place's own log; the test's SMTP server (GreenMail) logs the addresses it receives mail for.
-		String placeLog = output.getAll().lines().filter(line -> !line.contains("c.icegreen.greenmail")).collect(Collectors.joining("\n"));
+		String placeLog = output.getAll().lines().filter(line -> !line.contains("icegreen.greenmail")).collect(Collectors.joining("\n"));
 		assertThat(placeLog)
 				.contains("/api/users/register: the school address came in the query string")
 				.contains("/api/users/login: the login link came in the query string")

@@ -11,9 +11,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -76,7 +76,7 @@ class PlaceRolesTests {
 	private TestClock clock;
 
 	// Cloudflare, which checks the Turnstile answer before a session may place pixels.
-	@MockBean
+	@MockitoBean
 	private TurnstileService turnstile;
 
 	@AfterEach
@@ -363,7 +363,7 @@ class PlaceRolesTests {
 
 		mockMvc.perform(post("/api/users/removeModerator").param("schoolMail", schoolMail).cookie(admin))
 				.andExpect(status().isNotFound());
-		// Left for ticket 05, which moves these roles to Keycloak.
+		// The row stays in the authorities table, which no longer grants anything (ADR 0060).
 		assertThat(rolesInDatabase(schoolMail)).containsExactlyInAnyOrder("ROLE_USER", "ROLE_MODERATOR");
 	}
 

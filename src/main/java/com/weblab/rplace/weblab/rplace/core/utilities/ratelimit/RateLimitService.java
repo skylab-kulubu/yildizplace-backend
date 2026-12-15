@@ -2,7 +2,6 @@ package com.weblab.rplace.weblab.rplace.core.utilities.ratelimit;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.Refill;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -20,7 +19,11 @@ public class RateLimitService {
 
     private Bucket newBucket(String key) {
 
-        Bandwidth limit = Bandwidth.classic(1, Refill.intervally(1, Duration.ofSeconds(3)));
+        // One pixel, then one more every 3 seconds (the whole token arrives at once).
+        Bandwidth limit = Bandwidth.builder()
+                .capacity(1)
+                .refillIntervally(1, Duration.ofSeconds(3))
+                .build();
 
         return Bucket.builder()
                 .addLimit(limit)
