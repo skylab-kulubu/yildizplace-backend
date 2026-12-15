@@ -4,7 +4,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -74,7 +74,7 @@ class MailNotSentTests {
 		}
 
 		assertThat(failedSends() - failedBefore).isEqualTo(6.0);
-		assertThat(log.getOut()).contains("ERROR").contains("could not be sent").contains("MailSendException");
+		assertThat(log.getOut()).contains("\"level\":\"error\"").contains("could not be sent").contains("MailSendException");
 		assertThat(log.getAll()).doesNotContain(ADDRESS);
 		assertThat(database.queryForObject("select count(*) from user_tokens t join users u on u.id = t.user_id where u.school_mail = ?",
 				Integer.class, ADDRESS)).isZero();

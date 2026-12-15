@@ -2,7 +2,7 @@ package com.weblab.rplace.weblab.rplace;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
@@ -26,11 +26,14 @@ class OpenApiTests {
 	void theApiDescriptionIsPublicAndListsTheEndpoints() throws Exception {
 		mockMvc.perform(get("/v3/api-docs"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.openapi").exists())
+				.andExpect(jsonPath("$.openapi").value("3.0.1"))
 				.andExpect(jsonPath("$.info.title").value("YıldızPlace API"))
 				.andExpect(jsonPath("$.paths['/api/auth/session']").exists())
 				.andExpect(jsonPath("$.paths['/api/users/register']").exists())
-				.andExpect(jsonPath("$.paths['/api/finalPixels']").exists());
+				.andExpect(jsonPath("$.paths['/api/finalPixels']").exists())
+				// Only the getter's name: UserToken's constructor parameter is not a property.
+				.andExpect(jsonPath("$.components.schemas.UserToken.properties.used").exists())
+				.andExpect(jsonPath("$.components.schemas.UserToken.properties.isUsed").doesNotExist());
 	}
 
 	@Test

@@ -7,8 +7,10 @@ name: GHCR
 #   main). main no longer pushes latest: latest moves only with a release (surum.yml).
 # production: when a push to main has tested this tree green (checks.yml's gate job) and that
 #   commit's sha-<7> image exists, it is promoted as is (same digest) to production and sha-<7>: no
-#   rebuild. Otherwise (a hotfix straight on production) the tree is built. Then the production
-#   Dokploy hook deploys it (the production application still pulls :production).
+#   rebuild. Otherwise (a hotfix straight on production) the tree is built. The production Dokploy
+#   application pins the image by digest (since the 2026-12-05 release); the release wizard writes
+#   the digest and deploys, so no production hook is called here: it would deploy the old digest
+#   again.
 on:
   push:
     branches: [main, production]
@@ -21,17 +23,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The week of the build (2026-W51): the Dockerfile takes Alpine's security fixes once a week
+  # instead of keeping the cached step.
+  hafta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hafta: ${{ steps.hafta.outputs.hafta }}
+    steps:
+      - id: hafta
+        run: echo "hafta=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
+
   imaj:
+    needs: hafta
     permissions:
       contents: read
       packages: write
       actions: read
       security-events: write
-    uses: skylab-kulubu/e-skylab/.github/workflows/ghcr-yayin.yml@8ba111c0fdb88ea1248419a498514563b2e305af # v2.0.0
+      # The shared workflow attests the pushed image (GitHub artifact attestation) and production's
+      # promote verifies it before moving the tag (ADR 0105; e-skylab v3.0.0).
+      id-token: write
+      attestations: write
+    uses: skylab-kulubu/e-skylab/.github/workflows/ghcr-yayin.yml@c0dfba0da77b298373c419c6c9c5cafcbf79394f # v3.2.0
     with:
       imaj: ghcr.io/skylab-kulubu/yildizplace-backend
       kaynak_bulma: gate-kosusu
       gate_is_akisi: checks.yml
       gate_isi: gate
-    secrets:
-      production_kancasi: ${{ secrets.DOKPLOY_DEPLOY_HOOK }}
+      derleme_argumanlari: ALPINE_FIXES_AS_OF=${{ needs.hafta.outputs.hafta }}

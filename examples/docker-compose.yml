@@ -28,6 +28,9 @@ services:
       PLACE_TRUSTED_PROXY_RANGES: "${PLACE_TRUSTED_PROXY_RANGES:-127.0.0.1/32,::1/128}"
       # Frontend'in yerel geliştirme sunucusu (http://localhost:3000) için CORS.
       SPRING_PROFILES_ACTIVE: dev
+      # Log satırlarının service alanı. İzleri bir collector'a göndermek için
+      # OTEL_EXPORTER_OTLP_ENDPOINT (ör. http://otel-collector:4318); yoksa izler gönderilmez.
+      OTEL_SERVICE_NAME: place
     depends_on:
       db:
         condition: service_healthy

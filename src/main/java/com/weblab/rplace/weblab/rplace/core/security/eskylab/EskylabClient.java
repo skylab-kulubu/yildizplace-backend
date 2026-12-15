@@ -36,6 +36,7 @@ import com.nimbusds.openid.connect.sdk.Prompt;
 import com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet;
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator;
+import com.weblab.rplace.weblab.rplace.core.observability.TraceHeaders;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -73,6 +74,8 @@ public class EskylabClient {
     private final String clientSecret;
     private final String redirectUri;
 
+    private final TraceHeaders traceHeaders;
+
     // Keycloak's endpoints and the ID token checks built on them, once discovery worked.
     private volatile Discovered discovered;
 
@@ -86,11 +89,13 @@ public class EskylabClient {
     public EskylabClient(@Value("${keycloak.issuer:}") String issuer,
                          @Value("${keycloak.client-id:}") String clientId,
                          @Value("${keycloak.client-secret:}") String clientSecret,
-                         @Value("${keycloak.redirect-uri:}") String redirectUri) {
+                         @Value("${keycloak.redirect-uri:}") String redirectUri,
+                         TraceHeaders traceHeaders) {
         this.issuer = issuer.trim();
         this.clientId = clientId.trim();
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri.trim();
+        this.traceHeaders = traceHeaders;
     }
 
     /** The environment variables the e-skylab login still needs; empty when it is configured. */
@@ -167,6 +172,8 @@ public class EskylabClient {
                 .toHTTPRequest();
         request.setConnectTimeout(TIMEOUT_MILLIS);
         request.setReadTimeout(TIMEOUT_MILLIS);
+        // Nimbus is not a Spring client: traceparent and X-Request-Id are added by hand.
+        traceHeaders.current().forEach(request::setHeader);
 
         TokenResponse response;
         try {

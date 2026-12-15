@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Removes what has ended but nobody will come back for (ticket 08): elevated
+ * Removes what has ended but nobody will come back for: elevated
  * sessions past their end (a request with one deletes it, but most are never used
  * again) and e-skylab login attempts nobody returned from. It also hashes any login
  * value still stored in the clear (UserTokenHashing). Every 15 minutes while

@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>3.3.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.weblab.rplace</groupId>
@@ -14,14 +14,16 @@
 	<name>weblab-rplace</name>
 	<description>rplace for weblab</description>
 	<properties>
-		<java.version>17</java.version>
-		<!-- 1.21.4+ speaks the Docker Engine 29 API (minimum API 1.44) -->
-		<testcontainers.version>1.21.4</testcontainers.version>
-		<greenmail.version>2.1.8</greenmail.version>
+		<!-- Same Java release as the build and runtime images (21, long-term support) -->
+		<java.version>21</java.version>
+		<!-- bucket4j-core stopped at 8.10.1; newer releases ship as bucket4j_jdk17-core -->
+		<bucket4j.version>8.23.0</bucket4j.version>
+		<!-- Since 2.1.9 GreenMail offers STARTTLS with a self-signed certificate; the test profile trusts the GreenMail host (application-test.properties) -->
+		<greenmail.version>2.1.17</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
-		<oauth2-oidc-sdk.version>11.38.2</oauth2-oidc-sdk.version>
-		<!-- springdoc 2.6 is the line for Spring Boot 3.3 -->
-		<springdoc.version>2.6.0</springdoc.version>
+		<oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
+		<!-- springdoc 3.2 is the line for Spring Boot 4.2 -->
+		<springdoc.version>3.2.1</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -34,7 +36,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-web</artifactId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -66,6 +68,39 @@
 			<groupId>io.micrometer</groupId>
 			<artifactId>micrometer-registry-prometheus</artifactId>
 		</dependency>
+		<!-- Traces (README, "Loglar ve izler"): Micrometer Tracing over OpenTelemetry, W3C traceparent in and
+		     out, trace_id/span_id in the log context. Spring Boot reads the standard OTEL_* variables itself; the
+		     OTLP/HTTP span exporter exists only when OTEL_EXPORTER_OTLP_ENDPOINT is set. This is
+		     spring-boot-starter-opentelemetry without its OTLP metrics registry, which would push metrics to
+		     localhost:4318 by default: metrics stay on /actuator/prometheus. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-otel</artifactId>
+		</dependency>
+		<!-- The exporter sends with the JDK's HTTP client instead of OkHttp (which brings the Kotlin standard library) -->
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-otlp</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>io.opentelemetry</groupId>
+					<artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+		</dependency>
+		<!-- RestClient.Builder: outgoing calls (Turnstile) are observed and carry traceparent; TestRestTemplate runs on it too -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-restclient</artifactId>
+		</dependency>
 		<!-- The API description (OpenAPI 3) at /v3/api-docs; the starter without Swagger UI -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
@@ -79,9 +114,26 @@
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
+		<!-- Spring Boot 4 splits the test support by technology: MockMvc, the actuator (metrics),
+		     TestRestTemplate, and tracing (@AutoConfigureTracing) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-resttestclient</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -91,12 +143,12 @@
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>junit-jupiter</artifactId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
-			<artifactId>postgresql</artifactId>
+			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -119,8 +171,8 @@
 
 		<dependency>
 			<groupId>com.bucket4j</groupId>
-			<artifactId>bucket4j-core</artifactId>
-			<version>8.7.0</version>
+			<artifactId>bucket4j_jdk17-core</artifactId>
+			<version>${bucket4j.version}</version>
 		</dependency>
 
 
