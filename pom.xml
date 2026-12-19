@@ -19,11 +19,11 @@
 		<!-- bucket4j-core stopped at 8.10.1; newer releases ship as bucket4j_jdk17-core -->
 		<bucket4j.version>8.23.0</bucket4j.version>
 		<!-- Since 2.1.9 GreenMail offers STARTTLS with a self-signed certificate; the test profile trusts the GreenMail host (application-test.properties) -->
-		<greenmail.version>2.1.17</greenmail.version>
+		<greenmail.version>2.1.18</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
 		<oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
 		<!-- springdoc 3.2 is the line for Spring Boot 4.2 -->
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
