@@ -5,6 +5,8 @@ import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -48,8 +50,8 @@ class SchemaMigrationTests {
 		var first = CompletableFuture.supplyAsync(this::migrate);
 		var second = CompletableFuture.supplyAsync(this::migrate);
 
-		assertThat(first.join().migrationsExecuted + second.join().migrationsExecuted).isEqualTo(2);
-		assertThat(versions()).containsExactly("1", "2");
+		assertThat(first.join().migrationsExecuted + second.join().migrationsExecuted).isEqualTo(3);
+		assertThat(versions()).containsExactly("1", "2", "3");
 	}
 
 	@Test
@@ -62,9 +64,10 @@ class SchemaMigrationTests {
 
 		// Taken as being at version 1, not built again.
 		assertThat(database.queryForList("SELECT type FROM flyway_schema_history ORDER BY installed_rank", String.class))
-				.containsExactly("BASELINE", "SQL");
-		assertThat(addresses()).containsExactly("Ali.Kaya@std.yildiz.edu.tr", "ayse.yilmaz@std.yildiz.edu.tr");
-		assertThatThrownBy(() -> account("ali.kaya@std.yildiz.edu.tr")).hasMessageContaining("users_school_mail_key");
+				.containsExactly("BASELINE", "SQL", "SQL");
+		// Addresses only lose their capitals: the version before the migrations looks them up in lowercase.
+		assertThat(addresses()).containsExactly("ali.kaya@std.yildiz.edu.tr", "ayse.yilmaz@std.yildiz.edu.tr");
+		assertThatThrownBy(() -> account("Ali.Kaya@std.yildiz.edu.tr")).hasMessageContaining("users_school_mail_key");
 	}
 
 	@Test
@@ -83,7 +86,51 @@ class SchemaMigrationTests {
 		// Once a person has left one of them, the next start goes through.
 		database.update("DELETE FROM users WHERE school_mail = 'Ayse.Yilmaz@std.yildiz.edu.tr'");
 		migrate();
+		assertThat(versions()).containsExactly("1", "2", "3");
+	}
+
+	// Left behind by ddl-auto=update: a CHECK from a shorter list of roles, or the same list as a
+	// dump and restore writes it.
+	@ParameterizedTest
+	@ValueSource(strings = {"role IN ('ROLE_USER', 'ROLE_ADMIN')",
+			"(role)::text = ANY (ARRAY[('ROLE_USER'::character varying)::text, ('ROLE_ADMIN'::character varying)::text, ('ROLE_MODERATOR'::character varying)::text])"})
+	void aDatabaseFromBeforeTheMigrationsEndsWithTheConstraintsOfANewOne(String roles) {
+		migrate();
+		var ofANewOne = constraints();
+
+		anEmptyDatabase();
+		buildAsBeforeTheMigrations();
+		database.execute("ALTER TABLE authorities DROP CONSTRAINT authorities_role_check, "
+				+ "ADD CONSTRAINT authorities_role_check CHECK (" + roles + ")");
+		assertThat(constraints()).isNotEqualTo(ofANewOne);
+
+		migrate();
+		assertThat(constraints()).containsExactlyElementsOf(ofANewOne);
+	}
+
+	@Test
+	void aRoleTheApplicationDoesNotKnowStopsTheStartAndChangesNothing() {
+		buildAsBeforeTheMigrations();
+		database.execute("ALTER TABLE authorities DROP CONSTRAINT authorities_role_check");
+		account("Ali.Kaya@std.yildiz.edu.tr");
+		database.update("INSERT INTO authorities (user_id, role) SELECT id, 'ROLE_OLD' FROM users");
+
+		assertThatThrownBy(this::migrate).isInstanceOf(FlywayException.class).hasMessageContaining("authorities_role_check");
+		assertThat(addresses()).containsExactly("Ali.Kaya@std.yildiz.edu.tr");
 		assertThat(versions()).containsExactly("1", "2");
+	}
+
+	// A rollback: the version before the migrations opens on this schema with ddl-auto=update.
+	@Test
+	void hibernatesUpdateFindsNothingToAdd() {
+		migrate();
+		var columns = columns();
+		var constraints = constraints();
+
+		hibernate("update");
+
+		assertThat(columns()).containsExactlyElementsOf(columns);
+		assertThat(constraints()).containsExactlyElementsOf(constraints);
 	}
 
 	// More than ddl-auto=validate looks at: lengths and NOT NULL too.
@@ -93,15 +140,26 @@ class SchemaMigrationTests {
 		var migrated = columns();
 
 		anEmptyDatabase();
+		hibernate("create");
+
+		assertThat(migrated).containsExactlyElementsOf(columns());
+	}
+
+	private void hibernate(String ddlAuto) {
 		var hibernate = new LocalContainerEntityManagerFactoryBean();
 		hibernate.setDataSource(dataSource);
 		hibernate.setPackagesToScan("com.weblab.rplace.weblab.rplace");
 		hibernate.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-		hibernate.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create"));
+		hibernate.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", ddlAuto));
 		hibernate.afterPropertiesSet();
 		hibernate.destroy();
+	}
 
-		assertThat(migrated).containsExactlyElementsOf(columns());
+	private List<String> constraints() {
+		return database.queryForList("""
+				SELECT concat_ws(' ', conrelid::regclass, conname, pg_get_constraintdef(oid))
+				FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
+				ORDER BY 1 COLLATE "C"""", String.class);
 	}
 
 	private List<String> columns() {

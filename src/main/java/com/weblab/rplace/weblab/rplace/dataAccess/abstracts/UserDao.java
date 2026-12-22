@@ -13,7 +13,7 @@ import java.util.Date;
 @Repository
 public interface UserDao extends JpaRepository<User, Integer> {
 
-    // In any letter case: accounts from before addresses were put in lowercase may still have capitals.
+    // In any letter case, as the unique index compares them (users_school_mail_key).
     @Query("SELECT u FROM User u WHERE lower(u.schoolMail) = lower(:schoolMail)")
     User findBySchoolMail(@Param("schoolMail") String schoolMail);
 
