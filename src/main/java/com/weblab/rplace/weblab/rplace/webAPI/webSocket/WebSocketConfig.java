@@ -1,7 +1,6 @@
 package com.weblab.rplace.weblab.rplace.webAPI.webSocket;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
@@ -46,13 +45,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.addEndpoint("/rplace")
                 .setAllowedOrigins(allowedOrigins)
                 .withSockJS();
-    }
-
-    // Stopped before the web server, which waits for its requests to end: a canvas on SockJS
-    // streaming is one that ends only when its socket is closed.
-    @Override
-    public Integer getPhase() {
-        return SmartLifecycle.DEFAULT_PHASE;
     }
 
     @Override

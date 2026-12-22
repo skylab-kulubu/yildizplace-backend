@@ -101,6 +101,10 @@ jobs:
                 | select(.trace_id == "4bf92f3577b34da6a3ce929d0e0e4736" and .service == "place" and .level == "info")'
               docker logs app 2>&1 | jq -e . > /dev/null
               echo "logs: JSON lines, access line with trace_id"
+              # The canvas broker runs before the server takes a connection.
+              docker logs app 2>&1 | jq -r 'select(.logger | test("SimpleBrokerMessageHandler$|TomcatWebServer$")) | .msg' \
+                | grep -E '^(Started\.|Tomcat started on port 8080)' | tee order.txt
+              head -1 order.txt | grep -q '^Started'
               # The image's own HEALTHCHECK, the one Swarm waits for before it sends traffic.
               for _ in $(seq 1 15); do
                 health=$(docker inspect -f '{{.State.Health.Status}}' app)
