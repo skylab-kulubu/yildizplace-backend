@@ -13,8 +13,8 @@ import java.time.Instant;
  * Written once and never changed or deleted, so a lifted ban (whose banned_users or
  * banned_ips row is gone) still shows who made and who lifted it, and why.
  *
- * <p>action and actor_role are plain strings, not enum columns: Hibernate's
- * ddl-auto=update would not widen an enum check constraint when an action is added.
+ * <p>action and actor_role are plain strings, not enum columns: a new action needs no
+ * migration.
  */
 @Data
 @Entity
