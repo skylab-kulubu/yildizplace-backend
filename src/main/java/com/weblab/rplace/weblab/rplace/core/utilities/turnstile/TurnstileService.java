@@ -2,6 +2,7 @@ package com.weblab.rplace.weblab.rplace.core.utilities.turnstile;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -21,11 +22,19 @@ public class TurnstileService {
 
     private final String secretKey;
 
-    // From Boot's builder, so the call is observed and carries traceparent.
+    // From Boot's builder, so the call is observed, carries traceparent and has a time limit (spring.http.clients).
     private final RestClient restClient;
 
+    private final String verifyUrl;
+
+    @Autowired
     public TurnstileService(@Value("${turnstile.secret-key}") String secretKey, RestClient.Builder restClientBuilder) {
+        this(secretKey, restClientBuilder, VERIFY_URL);
+    }
+
+    TurnstileService(String secretKey, RestClient.Builder restClientBuilder, String verifyUrl) {
         this.secretKey = secretKey;
+        this.verifyUrl = verifyUrl;
         this.restClient = restClientBuilder.build();
     }
 
@@ -37,7 +46,7 @@ public class TurnstileService {
         map.add("response", token);
 
         try {
-            Map response = restClient.post().uri(VERIFY_URL)
+            Map response = restClient.post().uri(verifyUrl)
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(map)
                     .retrieve()
