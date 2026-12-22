@@ -119,6 +119,7 @@ jobs:
               took=$(( $(date +%s) - started ))
               exit_code=$(docker inspect -f '{{.State.ExitCode}}' app)
               echo "SIGTERM with an open canvas -> exit $exit_code after ${took}s"
+              docker logs --since "$started" app 2>&1
               docker logs app 2>&1 | grep -q 'Graceful shutdown complete'
               test "$exit_code" = 143 && test "$took" -lt 15
               exit 0
