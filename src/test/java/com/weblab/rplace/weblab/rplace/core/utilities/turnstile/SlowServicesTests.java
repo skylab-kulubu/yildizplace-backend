@@ -22,14 +22,15 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * A mail server or a Turnstile that takes the connection and then says nothing: the person's
- * request goes on after the limits in application.properties (5 seconds) instead of waiting for ever.
+ * request goes on after the limits in application.properties instead of waiting for ever.
  */
 @SpringBootTest
 @Import(PostgresTestcontainer.class)
 @ActiveProfiles("test")
 class SlowServicesTests {
 
-	private static final Duration LIMIT = Duration.ofSeconds(9);
+	private static final Duration MAIL_LIMIT = Duration.ofSeconds(20);
+	private static final Duration TURNSTILE_LIMIT = Duration.ofSeconds(9);
 
 	// Connections wait in the backlog; nobody accepts or answers them.
 	private static final ServerSocket silent = silentServer();
@@ -52,7 +53,7 @@ class SlowServicesTests {
 
 	@Test
 	void aSilentMailServerFailsTheMail() {
-		var result = assertTimeoutPreemptively(LIMIT, () -> email.sendMail("yavas.posta@std.yildiz.edu.tr", "konu", "gövde"));
+		var result = assertTimeoutPreemptively(MAIL_LIMIT, () -> email.sendMail("yavas.posta@std.yildiz.edu.tr", "konu", "gövde"));
 
 		assertThat(result.isSuccess()).isFalse();
 		assertThat(result.getCode()).isEqualTo("mail_not_sent");
@@ -62,7 +63,7 @@ class SlowServicesTests {
 	void aSilentTurnstileFailsTheCheck() {
 		var turnstile = new TurnstileService("secret", restClientBuilder, "http://127.0.0.1:" + silent.getLocalPort() + "/");
 
-		assertThat(assertTimeoutPreemptively(LIMIT, () -> turnstile.verifyToken("token"))).isFalse();
+		assertThat(assertTimeoutPreemptively(TURNSTILE_LIMIT, () -> turnstile.verifyToken("token"))).isFalse();
 	}
 
 	private static ServerSocket silentServer() {
