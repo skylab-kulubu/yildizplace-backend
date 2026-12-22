@@ -159,7 +159,8 @@ class SchemaMigrationTests {
 		return database.queryForList("""
 				SELECT concat_ws(' ', conrelid::regclass, conname, pg_get_constraintdef(oid))
 				FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
-				ORDER BY 1 COLLATE "C"""", String.class);
+				ORDER BY conrelid::regclass::text, conname
+				""", String.class);
 	}
 
 	private List<String> columns() {
