@@ -148,7 +148,6 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 | Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Hibernate `ddl-auto=update` ile |
 | Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
 | OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.39.1 |
-| Hız sınırı | Bucket4j 8.7.0 |
 | Gözlemlenebilirlik | Micrometer (Prometheus), Micrometer Tracing + OpenTelemetry (OTLP), Spring Boot yapılandırılmış log (JSON) |
 | Bot koruması | Cloudflare Turnstile |
 | Derleme | Maven (`mvnw` dahil), çok aşamalı Dockerfile (`maven:3.9.6-eclipse-temurin-21`) |
@@ -173,7 +172,7 @@ src/main/java/com/weblab/rplace/weblab/rplace/
     ├── configs/            # Güvenlik, CORS, giriş modu, bakım zamanlaması, saat
     ├── security/           # Oturum filtresi, çerezler, istemci adresi, e-skylab (OIDC) istemcisi
     ├── retention/          # Günlük imha işi (ADR-0062)
-    └── utilities/          # Mail (SMTP), Turnstile, hız sınırı, Result tipleri
+    └── utilities/          # Mail (SMTP), Turnstile, Result tipleri
 src/main/resources/
 ├── application.properties      # Sır olmayan varsayılanlar
 └── application-dev.properties  # dev profili: localhost:3000 CORS
@@ -215,7 +214,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 | `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıktaki pikseller |
 | `GET /api/pixels/getUnixTime` | herkese açık | Sunucu saati |
 | `POST /api/userTokens/extendToken` | kullanıcı | Turnstile doğrulamasıyla 90 saniyelik piksel penceresi açar |
-| `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir; yetkili oturum beklemez) |
+| `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir, veritabanında denetlenir: aynı anda gelen iki istekten yalnız biri geçer; reddedilen piksel beklemeyi başlatmaz; yetkili oturum beklemez) |
 | `POST /api/pixels/addPixel` | mod | Doğrudan piksel (bekleme yok) |
 | `POST /api/pixels/fill`, `bringBackPixels` | admin | Alan doldurma, alanı önceki hâline getirme (tuval geneli) |
 | `PUT /api/finalPixels` | admin | Final resmi yükle (bütün liste, eskisinin yerine; aşağıda "Final resim") |
@@ -467,7 +466,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `LegacyCookieDomainTests` | Ad taşınırken çerezlerin yeni `Domain`'e taşınması |
 | `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
 | `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
-| `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı |
+| `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı, aynı anda gelen isteklerde de |
 | `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
