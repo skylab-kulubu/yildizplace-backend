@@ -88,7 +88,7 @@ Biri eksikse uygulama açılmaz. Bütün liste: [Yapılandırma](#yapılandırma
 
 ### Ayakta mı?
 
-`GET /health` oturum istemez ve veritabanını yoklar: iki saniye içinde yanıt gelirse `200` ve `{"status":"ok"}`, gelmezse `503` ve `{"status":"unavailable"}` döner (`Cache-Control: no-store`; nedeni yazmaz). Yoklamanın uygulama havuzundan ayrı, kendi tek bağlantısı vardır: havuz dolu diye uygulama sağlıksız sayılmaz. İmajın kendi sağlık denetimi (`HEALTHCHECK`) ve CI'ın imaj yoklaması bunu kullanır.
+`GET /health` oturum istemez ve veritabanını yoklar: iki saniye içinde yanıt gelirse `200` ve `{"status":"ok"}`, gelmezse `503` ve `{"status":"unavailable"}` döner (`Cache-Control: no-store`; nedeni yazmaz). Yoklamanın uygulama havuzundan ayrı, kendi tek bağlantısı vardır: havuz dolu diye uygulama sağlıksız sayılmaz. Aynı anda gelen istekler süren yoklamanın yanıtını paylaşır: veritabanına aynı anda tek sorgu gider. İmajın kendi sağlık denetimi (`HEALTHCHECK`) ve CI'ın imaj yoklaması bunu kullanır.
 
 ```sh
 curl -fsS http://localhost:8080/health
@@ -483,8 +483,9 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 |---|---|
 | `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği; bağlantının `PLACE_FRONTEND_URL`'e gittiği |
 | `FrontendTests` | Maildeki bağlantının adresi (ayarlı, sondaki `/`, boşsa production) |
-| `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; havuz doluyken de `200`; veritabanı yoksa, bağlantı geçersizse ya da iki saniyede yanıt gelmezse `503` |
-| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği 5 saniyeden uzun bekletmez |
+| `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; havuz doluyken de `200`; veritabanı yoksa, bağlantı geçersizse ya da iki saniyede yanıt gelmezse `503`; aynı anda gelen 50 istek tek yoklamanın yanıtını alır |
+| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği sınırsız bekletmez (SMTP yanıtı 15, Turnstile 5 saniye) |
+| `ConnectionsWhileWaitingTests` | SMTP ya da Turnstile beklenirken veritabanı bağlantısı tutulmaz; bekleme sırasında biten oturum geri gelmez |
 | `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
 | `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |
 | `WhitelistedMailTests` | Beyaz liste ekleme ucunun kalktığı |
