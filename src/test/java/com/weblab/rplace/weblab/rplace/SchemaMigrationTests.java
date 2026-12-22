@@ -7,11 +7,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -19,9 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The migrations (db/migration) on an empty database and on one from before them. That the
- * migrated schema matches the entities is checked by every test that starts the application
- * (ddl-auto=validate).
+ * The migrations (db/migration) on an empty database and on one from before them, and that they
+ * build what the entities describe.
  */
 @Testcontainers
 class SchemaMigrationTests {
@@ -82,6 +84,31 @@ class SchemaMigrationTests {
 		database.update("DELETE FROM users WHERE school_mail = 'Ayse.Yilmaz@std.yildiz.edu.tr'");
 		migrate();
 		assertThat(versions()).containsExactly("1", "2");
+	}
+
+	// More than ddl-auto=validate looks at: lengths and NOT NULL too.
+	@Test
+	void theMigrationsBuildTheColumnsHibernateWould() {
+		migrate();
+		var migrated = columns();
+
+		anEmptyDatabase();
+		var hibernate = new LocalContainerEntityManagerFactoryBean();
+		hibernate.setDataSource(dataSource);
+		hibernate.setPackagesToScan("com.weblab.rplace.weblab.rplace");
+		hibernate.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+		hibernate.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create"));
+		hibernate.afterPropertiesSet();
+		hibernate.destroy();
+
+		assertThat(migrated).containsExactlyElementsOf(columns());
+	}
+
+	private List<String> columns() {
+		return database.queryForList("""
+				SELECT concat_ws(' ', table_name, column_name, data_type, character_maximum_length, datetime_precision, is_nullable)
+				FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
+				ORDER BY table_name, column_name""", String.class);
 	}
 
 	/** Version 1 without Flyway's own table: what Hibernate had built. */
