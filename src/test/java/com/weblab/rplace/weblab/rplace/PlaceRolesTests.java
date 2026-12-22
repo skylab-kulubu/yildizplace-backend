@@ -34,6 +34,7 @@ import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.placeClientRoles;
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -100,7 +101,7 @@ class PlaceRolesTests {
 		Cookie session = EskylabLogin.logIn(mockMvc, idToken).andReturn().getResponse().getCookie("user_token");
 
 		moderate(session).andExpect(status().isForbidden());
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	static Stream<Map<String, Object>> tokensWithoutAPlaceRole() {
@@ -135,7 +136,7 @@ class PlaceRolesTests {
 		Cookie session = new Cookie("user_token", "pre-upgrade-admin-session");
 
 		moderate(session).andExpect(status().isForbidden());
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -275,8 +276,8 @@ class PlaceRolesTests {
 
 		clock.advance(Duration.ofDays(30));
 
-		placeAPixelWith(mockMvc, eskylab).andExpect(status().isOk());
-		placeAPixelWith(mockMvc, mail).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, eskylab).andExpect(sessionWorks());
+		placeAPixelWith(mockMvc, mail).andExpect(sessionWorks());
 	}
 
 	@ParameterizedTest

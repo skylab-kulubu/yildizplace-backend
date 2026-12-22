@@ -58,10 +58,10 @@ public class UserController {
             noteQueryStringUse(response, "register", "the school address", registerQueryStringUses);
         }
         if (schoolMail == null || schoolMail.isBlank()) {
-            return ResponseEntity.ok(new ErrorResult(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL));
+            return Answers.of(new ErrorResult(Messages.invalidSchoolMail, ErrorCodes.INVALID_SCHOOL_MAIL));
         }
 
-        return ResponseEntity.ok(userService.registerUser(schoolMail, clientIp.of(request)));
+        return Answers.of(userService.registerUser(schoolMail, clientIp.of(request)));
     }
 
     // POST with the token as a form field. The live frontend opens the mailed link with GET ?token=, which
@@ -79,7 +79,7 @@ public class UserController {
         var userResult = userService.logInWithLink(token, clientIp.of(request));
 
         if (!userResult.isSuccess()){
-            return ResponseEntity.ok(new ErrorResult(userResult.getMessage(), userResult.getCode()));
+            return Answers.of(new ErrorResult(userResult.getMessage(), userResult.getCode()));
         }
 
         placeSessions.openMailSession(userResult.getData(), response);
@@ -94,7 +94,7 @@ public class UserController {
     }
 
     private ResponseEntity<Result> mailLoginClosed() {
-        return ResponseEntity.status(403).body(new ErrorResult(Messages.mailLoginClosed, ErrorCodes.MAIL_LOGIN_CLOSED));
+        return Answers.of(new ErrorResult(Messages.mailLoginClosed, ErrorCodes.MAIL_LOGIN_CLOSED));
     }
 
     // Ends the Place session only; the e-skylab session in Keycloak stays. The logout is the form POST to

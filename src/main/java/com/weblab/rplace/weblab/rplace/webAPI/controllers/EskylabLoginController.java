@@ -6,6 +6,7 @@ import com.weblab.rplace.weblab.rplace.core.security.AllowedOrigins;
 import com.weblab.rplace.weblab.rplace.core.security.ClientIp;
 import com.weblab.rplace.weblab.rplace.core.security.PlaceSessions;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.entities.SessionSource;
@@ -111,7 +112,7 @@ public class EskylabLoginController {
                                          HttpServletRequest request,
                                          HttpServletResponse response) {
         if (!allowedOrigins.sentFrom(request)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResult(Messages.otherOrigin));
+            return Answers.of(new ErrorResult(Messages.otherOrigin, ErrorCodes.OTHER_ORIGIN));
         }
         UserToken session = placeSessions.session(request);
         boolean eskylabSession = session != null && session.getSource() == SessionSource.ESKYLAB;
@@ -128,6 +129,6 @@ public class EskylabLoginController {
     }
 
     private static ResponseEntity<Result> notConfigured() {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorResult(Messages.eskylabLoginNotConfigured));
+        return Answers.of(new ErrorResult(Messages.eskylabLoginNotConfigured, ErrorCodes.ESKYLAB_LOGIN_NOT_CONFIGURED));
     }
 }

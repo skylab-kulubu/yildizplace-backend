@@ -18,6 +18,7 @@ import java.time.Duration;
 
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -66,8 +67,8 @@ class ReusableLoginLinkTests {
 				.andReturn().getResponse().getCookie("user_token");
 
 		assertThat(second.getValue()).isNotEqualTo(first.getValue()).isNotEqualTo(link);
-		placeAPixelWith(mockMvc, first).andExpect(status().isOk());
-		placeAPixelWith(mockMvc, second).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, first).andExpect(sessionWorks());
+		placeAPixelWith(mockMvc, second).andExpect(sessionWorks());
 	}
 
 	@Test

@@ -4,7 +4,9 @@ import jakarta.servlet.http.Cookie;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** Calls to the rest of Place's API that tests use to see whether a session works. */
@@ -15,7 +17,7 @@ final class PlaceApi {
 
 	/**
 	 * Placing a pixel needs a logged-in user: 403 without one. With a session the
-	 * request gets through (and is then refused for its made-up Turnstile token).
+	 * request gets through (sessionWorks) and is then refused for its made-up Turnstile token.
 	 */
 	static ResultActions placeAPixelWith(MockMvc mockMvc, Cookie userToken) throws Exception {
 		return mockMvc.perform(post("/api/pixels/addProtectedPixel")
@@ -31,6 +33,11 @@ final class PlaceApi {
 				.with(TraefikProxy.forwarding(clientIp))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"color\":\"#ffffff\",\"number\":0,\"token\":\"not-a-turnstile-token\"}"));
+	}
+
+	/** The request got past the login: neither 401 nor 403. */
+	static ResultMatcher sessionWorks() {
+		return result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
 	}
 
 }

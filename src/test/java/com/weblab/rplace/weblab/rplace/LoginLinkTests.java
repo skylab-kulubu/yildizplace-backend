@@ -20,6 +20,7 @@ import java.time.Duration;
 
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -74,7 +75,7 @@ class LoginLinkTests {
 				.andReturn().getResponse().getCookie("user_token");
 
 		assertThat(session.getValue()).isNotEqualTo(link);
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -83,7 +84,7 @@ class LoginLinkTests {
 		openLink(mockMvc, link).andExpect(jsonPath("$.success").value(true));
 
 		openLink(mockMvc, link)
-				.andExpect(status().isOk())
+				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(cookie().doesNotExist("user_token"));
 	}
@@ -120,7 +121,7 @@ class LoginLinkTests {
 	void aSessionFromBeforeTheUpgradeKeepsWorking() throws Exception {
 		String session = rowFromBeforeTheUpgrade("burak.yildiz@std.yildiz.edu.tr", "pre-upgrade-session", true);
 
-		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(sessionWorks());
 	}
 
 	@Test

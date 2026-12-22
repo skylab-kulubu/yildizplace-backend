@@ -99,8 +99,9 @@ class PixelPlacementTests {
 		Cookie session = logIn("piksel.uc@std.yildiz.edu.tr");
 
 		send(session, 0, "ff4500")
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("pixel_request_invalid"));
 
 		verify(broadcasts, times(0)).convertAndSend(eq("/topic/pixels"), any(Pixel.class));
 	}

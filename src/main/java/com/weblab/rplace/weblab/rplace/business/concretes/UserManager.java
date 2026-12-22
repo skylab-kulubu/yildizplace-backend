@@ -220,7 +220,7 @@ public class UserManager implements UserService, UserDetailsService {
         User result = userDao.findById(id);
 
         if (result == null) {
-            return new ErrorDataResult<>(Messages.userNotFound);
+            return ErrorDataResult.withCode(Messages.userNotFound, ErrorCodes.USER_NOT_FOUND);
         }
 
         return new SuccessDataResult<>(result, Messages.userFound);
@@ -231,7 +231,7 @@ public class UserManager implements UserService, UserDetailsService {
         User result = userDao.findBySchoolMail(schoolMail);
 
         if (result == null) {
-            return new ErrorDataResult<>(Messages.userNotFound);
+            return ErrorDataResult.withCode(Messages.userNotFound, ErrorCodes.USER_NOT_FOUND);
         }
 
         return new SuccessDataResult<>(result, Messages.userFound);

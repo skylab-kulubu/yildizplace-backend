@@ -136,7 +136,9 @@ class FinalPixelTests {
 		mockMvc.perform(post("/api/pixels/addPixel").cookie(moderator)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"x\":21,\"y\":30,\"color\":\"ffffff\"}"))
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("final_pixel_not_found"));
 	}
 
 	private ResultActions load(String pixels) throws Exception {

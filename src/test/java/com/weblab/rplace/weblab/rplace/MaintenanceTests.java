@@ -21,6 +21,7 @@ import java.time.Duration;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.placeClientRoles;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,8 +86,8 @@ class MaintenanceTests {
 		assertThat(sessionsOf("surekli.kullanici@std.yildiz.edu.tr")).isEqualTo(1);
 		assertThat(sessionsOf("taze.yetkili@std.yildiz.edu.tr")).isEqualTo(1);
 		assertThat(database.queryForObject("SELECT count(*) FROM eskylab_login_attempts", Integer.class)).isZero();
-		placeAPixelWith(mockMvc, user).andExpect(status().isOk());
-		placeAPixelWith(mockMvc, fresh).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, user).andExpect(sessionWorks());
+		placeAPixelWith(mockMvc, fresh).andExpect(sessionWorks());
 		placeAPixelWith(mockMvc, ended).andExpect(status().isForbidden());
 	}
 
@@ -100,7 +101,7 @@ class MaintenanceTests {
 		maintenance.run();
 
 		assertThat(database.queryForObject("SELECT count(*) FROM user_tokens WHERE token IS NOT NULL", Integer.class)).isZero();
-		placeAPixelWith(mockMvc, new Cookie("user_token", "clear-before-maintenance")).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", "clear-before-maintenance")).andExpect(sessionWorks());
 	}
 
 	private Cookie session(String schoolMail, String... placeRoles) throws Exception {
