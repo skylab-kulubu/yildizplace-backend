@@ -88,7 +88,7 @@ Biri eksikse uygulama açılmaz. Bütün liste: [Yapılandırma](#yapılandırma
 
 ### Ayakta mı?
 
-`GET /health` oturum istemez ve veritabanını yoklar: iki saniye içinde yanıt gelirse `200` ve `{"status":"ok"}`, gelmezse (bağlantı havuzu dolu olsa da) `503` ve `{"status":"unavailable"}` döner (`Cache-Control: no-store`; nedeni yazmaz). CI'ın imaj yoklaması ve ters vekil/deploy sağlık denetimi bunu kullanır.
+`GET /health` oturum istemez ve veritabanını yoklar: iki saniye içinde yanıt gelirse `200` ve `{"status":"ok"}`, gelmezse `503` ve `{"status":"unavailable"}` döner (`Cache-Control: no-store`; nedeni yazmaz). Yoklamanın uygulama havuzundan ayrı, kendi tek bağlantısı vardır: havuz dolu diye uygulama sağlıksız sayılmaz. İmajın kendi sağlık denetimi (`HEALTHCHECK`) ve CI'ın imaj yoklaması bunu kullanır.
 
 ```sh
 curl -fsS http://localhost:8080/health
@@ -286,6 +286,7 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `KEYCLOAK_REDIRECT_URI` | hayır | `https://api.place.yildizskylab.com/api/auth/eskylab/callback` | Bu backend'in dönüş adresi; Keycloak'taki istemcide birebir aynısı kayıtlı olmalı. Production'da açıkça `https://place-api.yildizskylab.com/api/auth/eskylab/callback` ([ADR 0090](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0090-product-hostnames-are-english-proper-names-stay-old-names-are-deleted.md)); varsayılan eski ad silinince değişir |
 | `PLACE_FRONTEND_URL` | hayır | `https://place.yildizskylab.com` | e-skylab girişinin bittiği frontend; maildeki giriş bağlantısı da buraya gider (`<frontend>/play?token=...`). Boşsa bağlantı production frontend'ine gider |
 | `PLACE_CORS_ALLOWED_ORIGINS` | hayır | `https://place.yildizskylab.com` | Tarayıcıdan `/api/**`'yi giriş çerezleriyle çağırabilen ve tuval soketini (`/rplace`) açabilen kökenler, virgülle ayrılmış. `dev` profili `http://localhost:3000`'i ekler (aşağıya bakın) |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | hayır | `10` | Bir kopyanın istekler için açtığı en çok veritabanı bağlantısı; `GET /health` bir bağlantı daha tutar. Dağıtımda eski ve yeni kopya kısa süre birlikte koşar: Postgres'in `max_connections`'ında iki katı sayılır |
 | `SERVER_PORT` | hayır | `8080` | HTTP portu |
 | `CANVAS_MAX_PIXEL_X` | hayır | `399` | Tuvalin en büyük x koordinatı (0'dan başlar) |
 | `CANVAS_MAX_PIXEL_Y` | hayır | `399` | Tuvalin en büyük y koordinatı |
@@ -465,7 +466,8 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 |---|---|
 | `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği; bağlantının `PLACE_FRONTEND_URL`'e gittiği |
 | `FrontendTests` | Maildeki bağlantının adresi (ayarlı, sondaki `/`, boşsa production) |
-| `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; veritabanı yoksa, bağlantı geçersizse ya da havuz iki saniyede bağlantı vermezse `503` |
+| `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; havuz doluyken de `200`; veritabanı yoksa, bağlantı geçersizse ya da iki saniyede yanıt gelmezse `503` |
+| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği 5 saniyeden uzun bekletmez |
 | `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
 | `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |
 | `WhitelistedMailTests` | Beyaz liste ekleme ucunun kalktığı |
@@ -501,7 +503,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır. Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda üç iş koşar.
 
 - **`test`:** JDK 21 (Temurin) ile `mvn -B verify` (Testcontainers, runner'ın Docker'ında). Ayrıca `examples/docker-compose.yml`'nin sözdizimi `docker compose config -q` ile denetlenir.
-- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar). İmaj buradan GHCR'ye gönderilmez.
+- **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar); imajın `HEALTHCHECK`'inin `healthy` dediği ve açık bir tuval bağlantısı varken `SIGTERM`'de düzgün kapandığı denetlenir. İmaj buradan GHCR'ye gönderilmez.
 - **`gate`:** iki işin de geçtiğini denetler; `ghcr.yml` `main`'de aynı ağacın bu işini arar.
 
 Öbür iş akışları e-skylab'ın ortak iş akışlarını ([ADR 0103](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0103-products-are-versioned-with-semver-and-a-release-tags-the-image-built-once-on-main.md)) tam commit SHA'sıyla sabitlenmiş olarak çağırır: [`ghcr.yml`](.github/workflows/ghcr.yml) imajı yayımlar, [`surum.yml`](.github/workflows/surum.yml) sürüm etiketlerini ekler, [`pr.yml`](.github/workflows/pr.yml) PR başlığını (Conventional Commits) denetler, [`tarama.yml`](.github/workflows/tarama.yml) `production` ve `latest`'i haftada bir Trivy ile tarar.
@@ -510,6 +512,8 @@ Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır
 
 - **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sandbox` ve `:sha-<7>`. Canlıya dokunmaz.
 - **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir). Production kancası çağrılmaz: Dokploy uygulamasının imaj alanı özete (digest) sabittir, production'da hangi imajın koştuğu böyle kesin bilinir ([ADR 0103](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0103-products-are-versioned-with-semver-and-a-release-tags-the-image-built-once-on-main.md)); yeni özeti yayın sihirbazı yazar ve dağıtır; kanca eski özeti yeniden dağıtırdı.
+- **Kesintisiz dağıtım:** imajda `GET /health`'i soran bir `HEALTHCHECK` vardır (10 saniyede bir; açılışta 2 saniyede bir, 120 saniyeye kadar hoşgörü; art arda 6 başarısızlık). Swarm yeni kopyaya ancak sağlıklı olunca trafik verir, eskisini sonra durdurur (`start-first`). Dokploy'daki Health Check alanı boş kalır; doldurulursa imajdakinin yerine geçer.
+- **Kapanış:** `SIGTERM` gelince yeni istek alınmaz, tuval soketleri kapatılır (tarayıcı yeniden bağlanır), süren istekler en çok 20 saniyede biter. Dokploy'da servisin Stop Grace Period'u 30 saniye olmalı; alan nanosaniyedir: `30000000000` yazılır (`30` yazılırsa eski kopya beklenmeden öldürülür). Varsayılan 10 saniyede kalırsa daha uzun süren istek yarıda kesilir.
 - **Sürüm:** yayından sonra `vX.Y.Z` GitHub Release'i açılır; `surum.yml` aynı imaja `vX.Y.Z` (ve `vX.Y`, `vX`, `latest`) ekler, derlemez. Not ve sürüm Conventional Commits PR başlıklarından hesaplanır.
 - Yayın, `main`'den `production`'a tek bir squash PR ile yapılır. Place'in sandbox ortamı yoktur.
 - Uygulama etkinlik uygulamalarının ayrı Dokploy projesinde çalışır ([ADR 0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)); sırlar o projenin OpenBao sağlayıcısından referansla gelir. Önünde Traefik vardır (`PLACE_TRUSTED_PROXY_RANGES`).
