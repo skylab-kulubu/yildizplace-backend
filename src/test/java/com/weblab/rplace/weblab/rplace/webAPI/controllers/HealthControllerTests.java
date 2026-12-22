@@ -2,8 +2,10 @@ package com.weblab.rplace.weblab.rplace.webAPI.controllers;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 
 import javax.sql.DataSource;
+import java.net.ServerSocket;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -74,13 +76,41 @@ class HealthControllerTests {
 		assertThat(response.getBody()).isEqualTo(Map.of("status", "ok"));
 	}
 
-	// An exhausted pool: getConnection() would wait for the pool's own timeout (Hikari: 30 s).
 	@Test
-	void aPoolThatGivesNoConnectionIs503WithinTheTimeout() throws Exception {
+	void withoutADatabaseItsOwnConnectionIs503WithinTheTimeout() throws Exception {
+		int closedPort;
+		try (ServerSocket socket = new ServerSocket(0)) {
+			closedPort = socket.getLocalPort();
+		}
+		HealthController health = new HealthController(new JdbcConnectionDetails() {
+			@Override
+			public String getJdbcUrl() {
+				return "jdbc:postgresql://127.0.0.1:" + closedPort + "/yok";
+			}
+
+			@Override
+			public String getUsername() {
+				return "yok";
+			}
+
+			@Override
+			public String getPassword() {
+				return "yok";
+			}
+		});
+		controllers.add(health);
+
+		long started = System.nanoTime();
+		assertThat(health.health().getStatusCode().value()).isEqualTo(503);
+		assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(4));
+	}
+
+	@Test
+	void aDatabaseThatDoesNotAnswerIs503WithinTheTimeout() throws Exception {
 		DataSource dataSource = mock(DataSource.class);
 		when(dataSource.getConnection()).thenAnswer(invocation -> {
 			release.await();
-			throw new SQLException("pool exhausted");
+			throw new SQLException("no answer");
 		});
 		HealthController health = controller(dataSource, Duration.ofMillis(200));
 

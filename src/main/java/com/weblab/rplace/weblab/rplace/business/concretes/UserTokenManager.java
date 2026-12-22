@@ -55,7 +55,7 @@ public class UserTokenManager implements UserTokenService {
         UserToken userToken = findByValue(token);
 
         if (userToken == null) {
-            return new ErrorDataResult(Messages.tokenNotFound);
+            return ErrorDataResult.withCode(Messages.tokenNotFound, ErrorCodes.TOKEN_NOT_FOUND);
         }
 
         return new SuccessDataResult<UserToken>(userToken, Messages.tokenFound);
@@ -94,7 +94,7 @@ public class UserTokenManager implements UserTokenService {
             used = userTokenDao.useLink(tokenHash, now, createdAfter, !loginLinkSingleUse);
         }
         if (used == 0) {
-            return new ErrorDataResult<>(Messages.loginLinkInvalid);
+            return ErrorDataResult.withCode(Messages.loginLinkInvalid, ErrorCodes.LOGIN_LINK_INVALID);
         }
 
         return new SuccessDataResult<>(userTokenDao.findByTokenHash(tokenHash), Messages.tokenFound);
@@ -162,19 +162,19 @@ public class UserTokenManager implements UserTokenService {
 
         var authTokenResult = getAuthenticatedUsersToken();
         if (!authTokenResult.isSuccess()) {
-            return new ErrorDataResult<>(Messages.tokenNotFound);
+            return ErrorDataResult.withCode(Messages.tokenNotFound, ErrorCodes.SESSION_NOT_FOUND);
         }
 
         var userToken = authTokenResult.getData();
 
         if (userToken == null){
-            return new ErrorDataResult<>(Messages.tokenNotFound);
+            return ErrorDataResult.withCode(Messages.tokenNotFound, ErrorCodes.SESSION_NOT_FOUND);
         }
 
         boolean isTurnstileValid = turnstileService.verifyToken(tokenExtendRequestDto.getSecurityToken());
 
         if (!isTurnstileValid){
-            return new ErrorDataResult<>(Messages.turnstileVerificationFailed);
+            return ErrorDataResult.withCode(Messages.turnstileVerificationFailed, ErrorCodes.TURNSTILE_FAILED);
         }
 
         LocalDateTime newExpiryDate = LocalDateTime.now().plusSeconds(90);
@@ -204,7 +204,7 @@ public class UserTokenManager implements UserTokenService {
             }
         }
 
-        return new ErrorDataResult<UserToken>(Messages.tokenNotFound);
+        return ErrorDataResult.withCode(Messages.tokenNotFound, ErrorCodes.SESSION_NOT_FOUND);
     }
 
 

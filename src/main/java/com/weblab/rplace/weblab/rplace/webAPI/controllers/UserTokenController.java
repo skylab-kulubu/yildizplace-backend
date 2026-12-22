@@ -6,6 +6,7 @@ import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.dtos.TokenExtendRequestDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.TokenExtendResponseDto;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -19,14 +20,14 @@ public class UserTokenController {
 
 
     @GetMapping("/getUserToken")
-    public DataResult<UserToken> getUserToken(String userToken){
-        return userTokenService.getUserToken(userToken);
+    public ResponseEntity<DataResult<UserToken>> getUserToken(String userToken){
+        return Answers.of(userTokenService.getUserToken(userToken));
     }
 
 
     @PostMapping("/extendToken")
-    public DataResult<TokenExtendResponseDto> extendToken(@RequestBody TokenExtendRequestDto tokenExtendRequestDto){
-        return userTokenService.extendToken(tokenExtendRequestDto);
+    public ResponseEntity<DataResult<TokenExtendResponseDto>> extendToken(@RequestBody TokenExtendRequestDto tokenExtendRequestDto){
+        return Answers.of(userTokenService.extendToken(tokenExtendRequestDto));
     }
 
     @GetMapping("/getAll")

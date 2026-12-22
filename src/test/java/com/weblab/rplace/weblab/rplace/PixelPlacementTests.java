@@ -91,7 +91,8 @@ class PixelPlacementTests {
 				.andExpect(jsonPath("$.data.y").value(201))
 				.andExpect(jsonPath("$.data.color").value("ff4500"));
 		place(first, 102, 201, "ff4500")
-				.andExpect(status().isOk())
+				.andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.code").value("pixel_cooldown"))
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value("Piksel eklemek için son eklenen zamanı bekleyin!"));
 		// The limit is each person's own.
@@ -156,12 +157,26 @@ class PixelPlacementTests {
 	}
 
 	@Test
+	void aPixelWithoutAColourIsRefused() throws Exception {
+		Cookie session = logIn("piksel.renksiz@std.yildiz.edu.tr");
+
+		mockMvc.perform(post("/api/pixels/addProtectedPixel").cookie(session)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"number\":" + PlaceApi.packed(131, 231) + ",\"token\":\"" + TURNSTILE_ANSWER + "\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("color_invalid"));
+		assertThat(coloursAt(131, 231)).isEmpty();
+	}
+
+	@Test
 	void aNumberThatDoesNotUnpackToACellPaintsNothing() throws Exception {
 		Cookie session = logIn("piksel.uc@std.yildiz.edu.tr");
 
 		send(session, 0, "ff4500")
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("pixel_request_invalid"));
 
 		verify(broadcasts, times(0)).convertAndSend(eq("/topic/pixels"), any(Pixel.class));
 	}
@@ -179,7 +194,7 @@ class PixelPlacementTests {
 	}
 
 	private ResultActions place(Cookie session, int x, int y, String color) throws Exception {
-		return send(session, packed(x, y), color);
+		return send(session, PlaceApi.packed(x, y), color);
 	}
 
 	private ResultActions send(Cookie session, long number, String color) throws Exception {
@@ -190,12 +205,6 @@ class PixelPlacementTests {
 
 	private List<String> coloursAt(int x, int y) {
 		return database.queryForList("SELECT color FROM pixels WHERE x = ? AND y = ?", String.class, x, y);
-	}
-
-	/** The cell as the frontend sends it, an unsigned 32-bit number; PixelManager unpacks it with the same 10-second window. */
-	private static long packed(int x, int y) {
-		int window = (int) (System.currentTimeMillis() / 1000L / 10);
-		return ((0xA5 << 24 | x << 12 | y) ^ 68524471 ^ (window * (int) 2654435761L)) & 0xFFFFFFFFL;
 	}
 
 }

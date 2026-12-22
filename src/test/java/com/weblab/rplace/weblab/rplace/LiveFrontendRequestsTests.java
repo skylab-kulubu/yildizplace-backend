@@ -111,8 +111,8 @@ class LiveFrontendRequestsTests {
 	void askingWithoutAnAddressIsRefusedWithAMessage() {
 		ResponseEntity<Map> asked = http.getForEntity("/api/users/register", Map.class);
 
-		assertThat(asked.getStatusCode()).isEqualTo(HttpStatus.OK);
-		assertThat(asked.getBody()).containsEntry("success", false);
+		assertThat(asked.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(asked.getBody()).containsEntry("success", false).containsEntry("code", "invalid_school_mail");
 	}
 
 	@Test

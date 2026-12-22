@@ -67,7 +67,7 @@ class MailNotSentTests {
 
 		for (int i = 0; i < 6; i++) {
 			askForALink()
-					.andExpect(status().isOk())
+					.andExpect(status().isServiceUnavailable())
 					.andExpect(jsonPath("$.success").value(false))
 					.andExpect(jsonPath("$.code").value("mail_not_sent"))
 					.andExpect(jsonPath("$.message").value("E-posta şu an gönderilemedi. Lütfen birkaç dakika sonra yeniden deneyin."));
