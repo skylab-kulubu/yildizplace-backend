@@ -224,10 +224,14 @@ public class PixelManager implements PixelService {
 
 	@Override
 	public boolean isAllowedColor(String color) {
-		return color != null && CheckIfColorsCorrect(Pixel.builder().color(color).build());
+		return CheckIfColorsCorrect(Pixel.builder().color(color).build());
 	}
 
 	private boolean CheckIfColorsCorrect(Pixel pixel){
+
+		if (pixel.getColor() == null) {
+			return false;
+		}
 
 		List<String> colorsToCheck = Arrays.asList(
 				"0x6d001a", "6d001a",

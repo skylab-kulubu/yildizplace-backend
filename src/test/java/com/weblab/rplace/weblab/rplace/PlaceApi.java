@@ -40,4 +40,10 @@ final class PlaceApi {
 		return result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403);
 	}
 
+	/** The cell as the frontend sends it, an unsigned 32-bit number; PixelManager unpacks it with the same 10-second window. */
+	static long packed(int x, int y) {
+		int window = (int) (System.currentTimeMillis() / 1000L / 10);
+		return ((0xA5 << 24 | x << 12 | y) ^ 68524471 ^ (window * (int) 2654435761L)) & 0xFFFFFFFFL;
+	}
+
 }
