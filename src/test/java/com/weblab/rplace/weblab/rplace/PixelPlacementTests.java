@@ -21,7 +21,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,7 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * A student places a pixel the way the frontend does: the mail login, the Turnstile answer, then
  * POST /api/pixels/addProtectedPixel with the cell packed into a number. An accepted pixel is
- * stored and broadcast; a person places one pixel every 3 seconds (RateLimitService).
+ * stored and broadcast; a person places one pixel every 3 seconds,
+ * also when two requests arrive at the same moment (UserDao.claimPlacement).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -60,6 +70,9 @@ class PixelPlacementTests {
 	@Autowired
 	private JdbcTemplate database;
 
+	@Autowired
+	private DataSource dataSource;
+
 	@MockitoBean
 	private TurnstileService turnstile;
 
@@ -81,7 +94,7 @@ class PixelPlacementTests {
 				.andExpect(status().isTooManyRequests())
 				.andExpect(jsonPath("$.code").value("pixel_cooldown"))
 				.andExpect(jsonPath("$.success").value(false))
-				.andExpect(jsonPath("$.message").value("Çok fazla istek!"));
+				.andExpect(jsonPath("$.message").value("Piksel eklemek için son eklenen zamanı bekleyin!"));
 		// The limit is each person's own.
 		place(second, 103, 201, "ffffff").andExpect(jsonPath("$.success").value(true));
 
@@ -93,6 +106,54 @@ class PixelPlacementTests {
 		Thread.sleep(3500);
 		place(first, 102, 201, "ff4500").andExpect(jsonPath("$.success").value(true));
 		assertThat(coloursAt(102, 201)).containsExactly("ff4500");
+	}
+
+	// Both requests get as far as the person's row and wait for it there, so both have read everything
+	// else before either is decided: the way they would meet on two instances.
+	@Test
+	void ofTwoRequestsAtTheSameMomentOnlyOnePlacesAPixel() throws Exception {
+		String schoolMail = "piksel.ayni.anda@std.yildiz.edu.tr";
+		Cookie session = logIn(schoolMail);
+
+		List<Future<Boolean>> requests = new ArrayList<>();
+		ExecutorService browsers = Executors.newFixedThreadPool(2);
+		try (Connection connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try (PreparedStatement row = connection.prepareStatement("SELECT id FROM users WHERE school_mail = ? FOR UPDATE")) {
+				row.setString(1, schoolMail);
+				row.executeQuery();
+			}
+			for (int x : List.of(111, 112)) {
+				requests.add(browsers.submit(() -> place(session, x, 211, "ff4500")
+						.andReturn().getResponse().getContentAsString().contains("\"success\":true")));
+			}
+			Instant giveUp = Instant.now().plusSeconds(20);
+			while (database.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) < 2) {
+				assertThat(Instant.now()).as("both requests wait for the row").isBefore(giveUp);
+				Thread.sleep(50);
+			}
+			connection.commit();
+
+			List<Boolean> placed = new ArrayList<>();
+			for (Future<Boolean> request : requests) {
+				placed.add(request.get(20, TimeUnit.SECONDS));
+			}
+			assertThat(placed).containsExactlyInAnyOrder(true, false);
+		} finally {
+			browsers.shutdownNow();
+		}
+
+		assertThat(database.queryForObject("SELECT count(*) FROM pixel_logs l JOIN users u ON u.id = l.user_id WHERE u.school_mail = ?",
+				Integer.class, schoolMail)).isEqualTo(1);
+		assertThat(coloursAt(111, 211).size() + coloursAt(112, 211).size()).isEqualTo(1);
+	}
+
+	@Test
+	void aRefusedPixelDoesNotStartTheWait() throws Exception {
+		Cookie session = logIn("piksel.renk@std.yildiz.edu.tr");
+
+		place(session, 121, 221, "123456").andExpect(jsonPath("$.success").value(false));
+		place(session, 121, 221, "ff4500").andExpect(jsonPath("$.success").value(true));
 	}
 
 	@Test

@@ -23,12 +23,16 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.Date;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
 public class UserManager implements UserService, UserDetailsService {
+
+    // Between two pixels of one person.
+    private static final Duration PLACEMENT_WAIT = Duration.ofSeconds(3);
 
     private final UserDao userDao;
 
@@ -243,6 +247,13 @@ public class UserManager implements UserService, UserDetailsService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String usersSchoolMail = authentication.getName();
         return getUserBySchoolMail(usersSchoolMail);
+    }
+
+    @Override
+    public boolean claimPlacement(int userId, boolean withoutWaiting) {
+        Date now = new Date();
+        Date lastPlacedBefore = new Date(now.getTime() - PLACEMENT_WAIT.toMillis());
+        return userDao.claimPlacement(userId, now, lastPlacedBefore, withoutWaiting) > 0;
     }
 
     @Override

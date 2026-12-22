@@ -43,8 +43,6 @@ public class PixelLogManager implements PixelLogService {
 
         var loggedInUser = loggedInUserResult.getData();
 
-        loggedInUser.setLastPlacedAt(new Date());
-
         PixelLog pixelLog = PixelLog.builder()
                 .pixel(pixel)
                 //.oldColor(oldColor)

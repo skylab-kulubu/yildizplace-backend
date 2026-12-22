@@ -30,4 +30,9 @@ public interface UserService extends UserDetailsService {
 
     DataResult<User> getAuthenticatedUser();
 
+    // Whether this person may place a pixel now, one every 3 seconds; true starts the next wait. Decided
+    // in the database, so of two requests at the same moment only one gets true. withoutWaiting: admins
+    // and moderators, who do not wait.
+    boolean claimPlacement(int userId, boolean withoutWaiting);
+
 }

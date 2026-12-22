@@ -8,16 +8,13 @@ import java.util.List;
 
 import com.weblab.rplace.weblab.rplace.business.abstracts.*;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
-import com.weblab.rplace.weblab.rplace.core.utilities.ratelimit.RateLimitService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.entities.PixelLog;
 import com.weblab.rplace.weblab.rplace.entities.Role;
-import com.weblab.rplace.weblab.rplace.entities.User;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.dtos.FillDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.PixelDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.ProtectedPixelRequestDto;
-import io.github.bucket4j.Bucket;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.SneakyThrows;
@@ -48,7 +45,6 @@ public class PixelManager implements PixelService {
 
 	private final ModerationAudit audit;
 	private final UserTokenService userTokenService;
-	private final RateLimitService rateLimitService;
 
 	@Value("${canvas.max.pixel.x}")
 	private String canvasMaxPixelX;
@@ -62,14 +58,13 @@ public class PixelManager implements PixelService {
 	@Value("${final.pixel.enabled}")
 	private Boolean isFinalPixelEnabled;
 
-	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, RateLimitService rateLimitService, ModerationAudit audit) {
+	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, ModerationAudit audit) {
 		this.banService = banService;
 		this.pixelDao = pixelDao;
 		this.pixelLogService = pixelLogService;
 		this.userService = userService;
 		this.finalPixelService = finalPixelService;
 		this.userTokenService = userTokenService;
-		this.rateLimitService = rateLimitService;
 		this.audit = audit;
 	}
 
@@ -147,17 +142,15 @@ public class PixelManager implements PixelService {
 			return ErrorDataResult.withCode(Messages.tokenExpired, ErrorCodes.TURNSTILE_EXPIRED);
 		}
 
-
-
-		if(!CheckIfLastPlacedTimeCorrect(userResult.getData(), userToken)){
-			return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
-		}
-
 		if (isFinalPixelEnabled) {
 			var finalPixelResult = finalPixelService.getFinalPixelByXAndY(pixel.getX(), pixel.getY());
 
 			if (!finalPixelResult.isSuccess()) {
 				return ErrorDataResult.withCode(finalPixelResult.getMessage(), finalPixelResult.getCode());
+			}
+
+			if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
+				return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
 			}
 
 			// A cell nobody has painted yet has no row: it gets one, in the final colour.
@@ -184,6 +177,10 @@ public class PixelManager implements PixelService {
 			return ErrorDataResult.withCode(Messages.pixelMustBeInsideCanvas, ErrorCodes.PIXEL_OUTSIDE_CANVAS);
 		}
 
+		// Last, so that a refused pixel does not start the wait.
+		if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
+			return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
+		}
 
 		if(CheckIfPixelExists(pixel) == true) {
 			var pixelToChange = pixelDao.findByXAndY(pixel.getX(), pixel.getY());
@@ -215,21 +212,9 @@ public class PixelManager implements PixelService {
 	}
 
 	// Admins and moderators do not wait between pixels: by the session's role, not the authorities table (ADR 0060).
-	private boolean CheckIfLastPlacedTimeCorrect(User user, UserToken session) {
-
-		if (user.getLastPlacedAt() == null) {
-			return true;
-		}
-
-		if(session.grantedRoles().contains(Role.ROLE_MODERATOR) || session.grantedRoles().contains(Role.ROLE_ADMIN)){
-			return true;
-		}
-
-		if(user.getLastPlacedAt().getTime() + 3000 < new Date().getTime()){
-			return true;
-		}
-		return false;
-
+	private boolean mayPlaceNow(int userId, UserToken session) {
+		boolean withoutWaiting = session.grantedRoles().contains(Role.ROLE_MODERATOR) || session.grantedRoles().contains(Role.ROLE_ADMIN);
+		return userService.claimPlacement(userId, withoutWaiting);
 	}
 
 	// The area of a fill in the audit log: x1,y1-x2,y2.
@@ -371,13 +356,6 @@ public class PixelManager implements PixelService {
 			return ErrorDataResult.withCode(userTokenResult.getMessage(), userTokenResult.getCode());
 		}
 		var userToken = userTokenResult.getData();
-
-		Bucket bucket = rateLimitService.resolveBucket(String.valueOf(userToken.getUserId()));
-
-		if (!bucket.tryConsume(1)) {
-			return ErrorDataResult.withCode(Messages.tooManyRequests, ErrorCodes.PIXEL_COOLDOWN);
-		}
-
 
 		String incomingToken = protectedPixelRequestDto.getToken();
 		String savedToken = userToken.getCloudflareToken();
