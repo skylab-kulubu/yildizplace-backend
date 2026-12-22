@@ -78,7 +78,8 @@ class PixelPlacementTests {
 				.andExpect(jsonPath("$.data.y").value(201))
 				.andExpect(jsonPath("$.data.color").value("ff4500"));
 		place(first, 102, 201, "ff4500")
-				.andExpect(status().isOk())
+				.andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.code").value("pixel_cooldown"))
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value("Çok fazla istek!"));
 		// The limit is each person's own.
