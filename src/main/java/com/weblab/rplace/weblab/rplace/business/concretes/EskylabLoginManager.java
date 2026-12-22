@@ -110,7 +110,7 @@ public class EskylabLoginManager implements EskylabLoginService {
             authorizationRequest = keycloak.authorizationRequest(state, nonce, codeVerifier, silent);
         } catch (EskylabLoginException e) {
             log.warn("e-skylab login could not start: {}", e.getMessage());
-            return frontend.url(returnPath, "error");
+            return frontend.url(returnPath, e.getSsoFlag());
         }
 
         attempts.save(EskylabLoginAttempt.builder()
@@ -188,16 +188,16 @@ public class EskylabLoginManager implements EskylabLoginService {
             throw new EskylabLoginException("callback without state");
         }
         EskylabLoginAttempt attempt = attempts.findById(state)
-                .orElseThrow(() -> new EskylabLoginException("unknown, used or expired state"));
+                .orElseThrow(() -> new EskylabLoginException("unknown, used or expired state", EskylabLoginException.LOGIN_EXPIRED));
         if (attempts.deleteByState(state) != 1) {
-            throw new EskylabLoginException("state already used");
+            throw new EskylabLoginException("state already used", EskylabLoginException.LOGIN_EXPIRED);
         }
         if (attempt.getCreatedAt().isBefore(clock.instant().minus(ATTEMPT_LIFETIME))) {
-            throw new EskylabLoginException("login attempt expired");
+            throw new EskylabLoginException("login attempt expired", EskylabLoginException.LOGIN_EXPIRED);
         }
         if (browser == null || !MessageDigest.isEqual(
                 hash(browser).getBytes(StandardCharsets.US_ASCII), attempt.getBrowserHash().getBytes(StandardCharsets.US_ASCII))) {
-            throw new EskylabLoginException("state was issued to another browser");
+            throw new EskylabLoginException("state was issued to another browser", EskylabLoginException.LOGIN_OTHER_BROWSER);
         }
         return attempt;
     }
@@ -242,7 +242,7 @@ public class EskylabLoginManager implements EskylabLoginService {
 
     private EskylabLoginResult refused(EskylabLoginException reason, String returnPath) {
         log.warn("e-skylab login refused: {}", reason.getMessage());
-        return EskylabLoginResult.none(frontend.url(returnPath, "error"));
+        return EskylabLoginResult.none(frontend.url(returnPath, reason.getSsoFlag()));
     }
 
     // The error parameter comes from the browser: log it only when it looks like an OAuth error code.

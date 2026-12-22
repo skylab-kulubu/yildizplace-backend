@@ -43,11 +43,7 @@ public class PixelController {
             messagingTemplate.convertAndSend("/topic/pixels",result.getData());
         }
 
-        if (result.getMessage().equals(Messages.invalidSchoolMailToAddPixel)){
-            return ResponseEntity.status(403).body(result);
-        }
-
-        return ResponseEntity.ok(result);
+        return Answers.of(result);
 
 
     }
@@ -64,11 +60,7 @@ public class PixelController {
         }
 
 
-        if (result.getMessage().equals(Messages.invalidSchoolMailToAddPixel)){
-            return ResponseEntity.status(403).body(result);
-        }
-
-        return ResponseEntity.ok(result);
+        return Answers.of(result);
 
     }
 
@@ -95,7 +87,7 @@ public class PixelController {
 
 
     @PostMapping("/fill")
-    public Result fill(@RequestBody FillDto fillDto, HttpServletRequest request) {
+    public ResponseEntity<Result> fill(@RequestBody FillDto fillDto, HttpServletRequest request) {
         String ipAddress = clientIp.of(request);
 
         var result = pixelService.fill(fillDto, ipAddress);
@@ -103,12 +95,12 @@ public class PixelController {
             messagingTemplate.convertAndSend("/topic/fill",fillDto);
         }
 
-        return result;
+        return Answers.of(result);
 
     }
 
     @PostMapping("/bringBackPixels")
-    public Result bringBackPixels(@RequestBody FillDto fillDto, HttpServletRequest request) {
+    public ResponseEntity<Result> bringBackPixels(@RequestBody FillDto fillDto, HttpServletRequest request) {
         String ipAddress = clientIp.of(request);
 
         var result = pixelService.bringBackPreviousPixels(fillDto, ipAddress);
@@ -116,7 +108,7 @@ public class PixelController {
             messagingTemplate.convertAndSend("/topic/fill",fillDto);
         }
 
-        return result;
+        return Answers.of(result);
     }
 
     @GetMapping("/getUnixTime")

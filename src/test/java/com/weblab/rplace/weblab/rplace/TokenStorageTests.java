@@ -23,6 +23,7 @@ import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.placeClientRoles;
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -67,7 +68,7 @@ class TokenStorageTests {
 
 		assertStoredOnlyAsHash(link);
 		assertStoredOnlyAsHash(session.getValue());
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -76,7 +77,7 @@ class TokenStorageTests {
 				.andReturn().getResponse().getCookie("user_token");
 
 		assertStoredOnlyAsHash(session.getValue());
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -118,10 +119,10 @@ class TokenStorageTests {
 	void aSessionStoredInTheClearByAnEarlierVersionKeepsWorkingAndIsHashedOnUse() throws Exception {
 		String session = rowInTheClear("acik.oturum@std.yildiz.edu.tr", "clear-session-before-hashing", null);
 
-		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(sessionWorks());
 
 		assertStoredOnlyAsHash(session);
-		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -133,7 +134,7 @@ class TokenStorageTests {
 				.andReturn().getResponse().getCookie("user_token");
 
 		assertStoredOnlyAsHash(link);
-		placeAPixelWith(mockMvc, new Cookie("user_token", session.getValue())).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", session.getValue())).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -147,7 +148,7 @@ class TokenStorageTests {
 		assertThat(database.queryForObject("SELECT count(*) FROM user_tokens WHERE token IS NOT NULL", Integer.class)).isZero();
 		assertStoredOnlyAsHash(session);
 		assertStoredOnlyAsHash(link);
-		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, new Cookie("user_token", session)).andExpect(sessionWorks());
 		openLink(mockMvc, link).andExpect(jsonPath("$.success").value(true));
 	}
 

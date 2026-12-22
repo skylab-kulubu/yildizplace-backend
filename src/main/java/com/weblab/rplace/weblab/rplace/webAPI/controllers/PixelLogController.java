@@ -4,6 +4,7 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.PixelLogService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.DataResult;
 import com.weblab.rplace.weblab.rplace.entities.PixelLog;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.text.ParseException;
@@ -32,8 +33,8 @@ public class PixelLogController {
     }
 
     @GetMapping("/getPixelLogsByXAndY")
-    DataResult<List<PixelLog>> getPixelLogsByXAndY(@RequestParam int x, @RequestParam int y){
-        return pixelLogService.getPixelLogsByXAndY(x,y);
+    ResponseEntity<DataResult<List<PixelLog>>> getPixelLogsByXAndY(@RequestParam int x, @RequestParam int y){
+        return Answers.of(pixelLogService.getPixelLogsByXAndY(x,y));
     }
 
     @GetMapping("/getPixelLogs")

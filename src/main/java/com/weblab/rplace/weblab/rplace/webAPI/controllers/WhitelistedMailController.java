@@ -4,11 +4,11 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService
 import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService.Change;
 import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService.Lifecycle;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessResult;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,7 +32,7 @@ public class WhitelistedMailController {
         try {
             filter = Lifecycle.valueOf(lifecycle.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(new ErrorResult(Messages.whitelistLifecycleInvalid));
+            return Answers.of(new ErrorResult(Messages.whitelistLifecycleInvalid, ErrorCodes.WHITELIST_LIFECYCLE_INVALID));
         }
         return ResponseEntity.ok(whitelistedMailService.list(filter));
     }
@@ -50,8 +50,8 @@ public class WhitelistedMailController {
     private static ResponseEntity<Result> answer(Change change, String done) {
         return switch (change) {
             case DONE -> ResponseEntity.ok(new SuccessResult(done));
-            case NOT_FOUND -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResult(Messages.whitelistedMailDoesNotExist));
-            case CONFLICT -> ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResult(Messages.whitelistedMailRestoreConflict));
+            case NOT_FOUND -> Answers.of(new ErrorResult(Messages.whitelistedMailDoesNotExist, ErrorCodes.WHITELIST_ENTRY_NOT_FOUND));
+            case CONFLICT -> Answers.of(new ErrorResult(Messages.whitelistedMailRestoreConflict, ErrorCodes.WHITELIST_RESTORE_CONFLICT));
         };
     }
 }

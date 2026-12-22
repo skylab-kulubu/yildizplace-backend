@@ -46,7 +46,7 @@ class ExpiredLoginLinkTests {
 		String link = requestLink(mockMvc, smtp, "can.ozturk@std.yildiz.edu.tr");
 
 		openLink(mockMvc, link)
-				.andExpect(status().isOk())
+				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.code").value("login_link_invalid"))
 				.andExpect(cookie().doesNotExist("user_token"));

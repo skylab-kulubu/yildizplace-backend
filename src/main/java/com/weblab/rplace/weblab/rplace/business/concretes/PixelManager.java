@@ -106,51 +106,51 @@ public class PixelManager implements PixelService {
 		var loggedInUserResult = userService.getAuthenticatedUser();
 
 		if (!loggedInUserResult.isSuccess()) {
-			return new ErrorDataResult<>(loggedInUserResult.getMessage());
+			return ErrorDataResult.withCode(loggedInUserResult.getMessage(), loggedInUserResult.getCode());
 		}
 
 		var loggedInUser = loggedInUserResult.getData();
 
 		var userResult = userService.getUserBySchoolMail(loggedInUser.getSchoolMail());
 		if (!userResult.isSuccess()) {
-			return new ErrorDataResult(userResult.getMessage());
+			return ErrorDataResult.withCode(userResult.getMessage(), userResult.getCode());
 		}
 
 		if(isSchoolMailEnabled && !CheckIfSchoolMailCorrect(userResult.getData().getSchoolMail())){
-			return new ErrorDataResult(Messages.invalidSchoolMailToAddPixel);
+			return ErrorDataResult.withCode(Messages.invalidSchoolMailToAddPixel, ErrorCodes.SCHOOL_MAIL_REQUIRED);
 		}
 
 
 		var ipBanResult = banService.isIpBanned(ipAddress);
 		if(ipBanResult.isSuccess()){
-			return new ErrorDataResult(ipBanResult.getMessage());
+			return ErrorDataResult.withCode(ipBanResult.getMessage(), ErrorCodes.BANNED);
 		}
 
 
 		var userBanResult = banService.isUserBanned(userResult.getData().getSchoolMail());
 		if(userBanResult.isSuccess()){
-			return new ErrorDataResult(userBanResult.getMessage());
+			return ErrorDataResult.withCode(userBanResult.getMessage(), ErrorCodes.BANNED);
 		}
 
 		var userTokenResult = userTokenService.getAuthenticatedUsersToken();
 		if (!userTokenResult.isSuccess()) {
-			return new ErrorDataResult(userTokenResult.getMessage());
+			return ErrorDataResult.withCode(userTokenResult.getMessage(), userTokenResult.getCode());
 		}
 		var userToken = userTokenResult.getData();
 		LocalDateTime validUntil = userToken.getValidUntil();
 		if (validUntil == null || validUntil.isBefore(LocalDateTime.now())) {
-			return new ErrorDataResult(Messages.tokenExpired);
+			return ErrorDataResult.withCode(Messages.tokenExpired, ErrorCodes.TURNSTILE_EXPIRED);
 		}
 
 		if (isFinalPixelEnabled) {
 			var finalPixelResult = finalPixelService.getFinalPixelByXAndY(pixel.getX(), pixel.getY());
 
 			if (!finalPixelResult.isSuccess()) {
-				return new ErrorDataResult(finalPixelResult.getMessage());
+				return ErrorDataResult.withCode(finalPixelResult.getMessage(), finalPixelResult.getCode());
 			}
 
 			if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
-				return new ErrorDataResult(Messages.lastPlacedTimeMustBeCorrect);
+				return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
 			}
 
 			// A cell nobody has painted yet has no row: it gets one, in the final colour.
@@ -170,16 +170,16 @@ public class PixelManager implements PixelService {
 
 		//pixel rengi doğru mu?
 		if(!CheckIfColorsCorrect(pixel)){
-			return new ErrorDataResult(Messages.colorMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.colorMustBeCorrect, ErrorCodes.COLOR_INVALID);
 		}
 
 		if(!CheckIfPixelInsideCanvas(pixel)){
-			return new ErrorDataResult(Messages.pixelMustBeInsideCanvas);
+			return ErrorDataResult.withCode(Messages.pixelMustBeInsideCanvas, ErrorCodes.PIXEL_OUTSIDE_CANVAS);
 		}
 
 		// Last, so that a refused pixel does not start the wait.
 		if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
-			return new ErrorDataResult(Messages.lastPlacedTimeMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
 		}
 
 		if(CheckIfPixelExists(pixel) == true) {
@@ -224,10 +224,14 @@ public class PixelManager implements PixelService {
 
 	@Override
 	public boolean isAllowedColor(String color) {
-		return color != null && CheckIfColorsCorrect(Pixel.builder().color(color).build());
+		return CheckIfColorsCorrect(Pixel.builder().color(color).build());
 	}
 
 	private boolean CheckIfColorsCorrect(Pixel pixel){
+
+		if (pixel.getColor() == null) {
+			return false;
+		}
 
 		List<String> colorsToCheck = Arrays.asList(
 				"0x6d001a", "6d001a",
@@ -294,7 +298,7 @@ public class PixelManager implements PixelService {
 		Date endDate = new Date(unixEndDate * 1000);
 
 		if (!result.isSuccess()){
-			return new ErrorDataResult<>(Messages.getPixelsUnsuccessful);
+			return ErrorDataResult.withCode(Messages.getPixelsUnsuccessful, result.getCode());
 		}
 
 		List<PixelDto> pixelDtos = new ArrayList<>();
@@ -318,11 +322,11 @@ public class PixelManager implements PixelService {
 	public DataResult<FillDto> fill(FillDto fillDto, String ipAddress) {
 
 		if(!CheckIfColorsCorrect(Pixel.builder().color(fillDto.getColor()).build())){
-			return new ErrorDataResult<>(Messages.colorMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.colorMustBeCorrect, ErrorCodes.COLOR_INVALID);
 		}
 
 		if (fillDto.getStartX() > fillDto.getEndX() || fillDto.getStartY() > fillDto.getEndY()) {
-			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.fillAreaMustBeCorrect, ErrorCodes.FILL_AREA_INVALID);
 		}
 
 		pixelDao.updateColors(fillDto.getColor(), fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
@@ -337,7 +341,7 @@ public class PixelManager implements PixelService {
 	public DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress) {
 
 		if (fillDto.getStartX() > fillDto.getEndX() || fillDto.getStartY() > fillDto.getEndY()) {
-			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.fillAreaMustBeCorrect, ErrorCodes.FILL_AREA_INVALID);
 		}
 
 		pixelDao.bringBackPreviousPixels(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
@@ -353,7 +357,7 @@ public class PixelManager implements PixelService {
 
 		var userTokenResult = userTokenService.getAuthenticatedUsersToken();
 		if (!userTokenResult.isSuccess()) {
-			return new ErrorDataResult<>(userTokenResult.getMessage());
+			return ErrorDataResult.withCode(userTokenResult.getMessage(), userTokenResult.getCode());
 		}
 		var userToken = userTokenResult.getData();
 
@@ -361,11 +365,11 @@ public class PixelManager implements PixelService {
 		String savedToken = userToken.getCloudflareToken();
 
 		if (savedToken == null || !savedToken.equals(incomingToken)) {
-			return new ErrorDataResult<>(Messages.tokenInvalidOrNotMatched);
+			return ErrorDataResult.withCode(Messages.tokenInvalidOrNotMatched, ErrorCodes.TURNSTILE_MISMATCH);
 		}
 
 		if (userToken.getValidUntil() == null || userToken.getValidUntil().isBefore(LocalDateTime.now())) {
-			return new ErrorDataResult<>(Messages.tokenExpired);
+			return ErrorDataResult.withCode(Messages.tokenExpired, ErrorCodes.TURNSTILE_EXPIRED);
 		}
 
 
@@ -374,7 +378,7 @@ public class PixelManager implements PixelService {
 
 			log.debug("addProtectedPixel: the number did not decrypt to a cell");
 
-			return new ErrorDataResult<>(Messages.invalidOrExpiredRequest);
+			return ErrorDataResult.withCode(Messages.invalidOrExpiredRequest, ErrorCodes.PIXEL_REQUEST_INVALID);
 		}
 
 		Pixel pixelToSend = Pixel.builder()

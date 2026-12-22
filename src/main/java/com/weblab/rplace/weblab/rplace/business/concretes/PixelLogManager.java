@@ -84,7 +84,10 @@ public class PixelLogManager implements PixelLogService {
     public DataResult<List<PixelLog>> getPixelLogsByXAndY(int x, int y) {
         var result = pixelService.getByXAndY(x, y);
         if (!result.isSuccess()) {
-            return new ErrorDataResult<>(result.getMessage());
+            return ErrorDataResult.withCode(result.getMessage(), result.getCode());
+        }
+        if (result.getData() == null) {
+            return ErrorDataResult.withCode(Messages.pixelNotFound, ErrorCodes.PIXEL_NOT_FOUND);
         }
         int pixelId = result.getData().getId();
 
@@ -102,7 +105,7 @@ public class PixelLogManager implements PixelLogService {
             return new ErrorDataResult<>(Messages.getPixelsUnsuccessful);
         }
         if (result.isEmpty()){
-            return new ErrorDataResult<>(Messages.noPixelsFound);
+            return ErrorDataResult.withCode(Messages.noPixelsFound, ErrorCodes.NO_PIXELS_FOUND);
         }
 
 

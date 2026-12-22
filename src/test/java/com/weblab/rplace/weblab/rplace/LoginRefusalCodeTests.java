@@ -60,7 +60,7 @@ class LoginRefusalCodeTests {
 	@Test
 	void anAddressOutsideTheSchoolIsInvalidSchoolMail() throws Exception {
 		askForALink("kisisel@gmail.com")
-				.andExpect(status().isOk())
+				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.code").value("invalid_school_mail"));
 		askForALink("")
@@ -74,7 +74,7 @@ class LoginRefusalCodeTests {
 		}
 
 		askForALink("kod.sinir@std.yildiz.edu.tr")
-				.andExpect(status().isOk())
+				.andExpect(status().isTooManyRequests())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.code").value("rate_limited"))
 				.andExpect(jsonPath("$.message").value("Bu adrese 1 saat içinde en çok 5 giriş bağlantısı gönderilebilir! Lütfen 1 saat sonra tekrar deneyin!"));
@@ -111,7 +111,7 @@ class LoginRefusalCodeTests {
 	@Test
 	void anUnknownLinkIsLoginLinkInvalid() throws Exception {
 		openLink(mockMvc, "bilinmeyen-baglanti")
-				.andExpect(status().isOk())
+				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.code").value("login_link_invalid"))
 				.andExpect(cookie().doesNotExist("user_token"));
