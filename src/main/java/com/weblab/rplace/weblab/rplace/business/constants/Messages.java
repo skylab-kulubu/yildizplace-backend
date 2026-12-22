@@ -23,7 +23,6 @@ public class Messages {
     public static String emailSent = "E-posta başarıyla gönderildi!";
     public static String  emailNotSent = "E-posta şu an gönderilemedi. Lütfen birkaç dakika sonra yeniden deneyin.";
     public static String userDoesNotExist = "Bu kullanıcı mevcut değil!";
-    public static String userSuccessfullyAdded = "Kullanıcı başarıyla eklendi!";
     public static String registrationSuccessful = "Giriş bağlantısı gönderildi! Lütfen spam ve gereksiz kutuları dahil gelen kutunuzu kontrol ediniz!";
     public static String invalidSchoolMail = "Kayıt başarısız! Lütfen @std.yildiz.edu.tr ile biten okul mailinizi giriniz!";
     public static String tokenNotFound = "Token bulunamadı!";

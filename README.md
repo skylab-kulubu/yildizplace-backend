@@ -50,7 +50,7 @@ POSTGRES_PASSWORD=yerel-bir-parola docker compose -f examples/docker-compose.yml
 
 - API: `http://localhost:8080`, giden mailler: `http://localhost:8025` (Mailpit).
 - Başka bir etiket için: `PLACE_IMAGE_TAG=sandbox` (ya da bir `vX.Y.Z`).
-- Şema açılışta Hibernate ile kurulur (`spring.jpa.hibernate.ddl-auto=update`); ayrı bir göç adımı yoktur.
+- Şema açılışta Flyway ile kurulur; elle yapılacak bir göç adımı yoktur ([Veritabanı şeması](#veritabanı-şeması)).
 
 Tek konteynerle, var olan bir Postgres ve SMTP sunucusuna karşı:
 
@@ -145,7 +145,7 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 |---|---|
 | Dil | Java (kaynak seviyesi 17; imaj ve CI JDK 21, `eclipse-temurin:21-jre-alpine`) |
 | Çatı | Spring Boot 4.2.0 (Web MVC, WebSocket, Data JPA, Security, Validation, Mail) |
-| Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Hibernate `ddl-auto=update` ile |
+| Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Flyway göçleriyle |
 | Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
 | OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.39.1 |
 | Hız sınırı | Bucket4j 8.7.0 |
@@ -366,6 +366,22 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 - **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine eklenir (Cloudflare'e gitmez).
 - **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`); loglar OTLP ile gönderilmez, stdout'tan okunur. Spring Security'nin kendi gözlemleri kapalıdır: her istek tek bir sunucu span'i üretir. `OTEL_PROPAGATORS` verilmez; verilirse (ör. `tracecontext,baggage`) baggage açılır ve istemcinin `baggage` başlığı Keycloak'a ve Cloudflare'e iletilir.
 
+#### Veritabanı şeması
+
+Şema `src/main/resources/db/migration` altındaki Flyway göçleriyle kurulur ve değişir; göçler açılışta, uygulama istek almadan önce koşar. Hibernate şemaya dokunmaz, yalnız varlıklarla uyuştuğunu denetler (`ddl-auto=validate`).
+
+- **Boş veritabanı:** `V1` bütün tabloları kurar, sonrakiler ekler.
+- **Flyway'den önceki veritabanı:** tablolar olduğu gibi kalır, `V1` koşmadan "bu sürümde" diye işaretlenir (`flyway_schema_history`), göç `V2`'den sürer. Önceki sürümü bir kez açılmış veritabanı `V1`'le aynıdır; daha eskiden geliyorsanız önce o sürümü bir kez açın.
+- **Uyuşmazlık:** bir tablo ya da sütun eksikse ya da türü başkaysa uygulama açılmaz ve adını loga yazar. Fazla tablo ve sütunlar, tekil kısıtlar ve `NOT NULL` denetlenmez.
+- **`V2`, okul adresi başına tek hesap:** büyük-küçük harfe bakmayan tekil indeks. Aynı adresle birden çok hesap varsa göç durur, hiçbir şey değişmez ve uygulama açılmaz: hangi hesabın kalacağına kişi karar verir, göç hesap silmez ve birleştirmez. Yayından önce sayın (salt okur; `0` olmalı):
+
+  ```sql
+  SELECT count(*) FROM (SELECT 1 FROM users WHERE school_mail IS NOT NULL
+                        GROUP BY lower(school_mail) HAVING count(*) > 1) t;
+  ```
+- Birden çok kopya aynı anda açılabilir: Flyway veritabanında kilit alır, göçü biri koşar, öteki bekler.
+- Yayımlanmış bir göç dosyası değiştirilmez, yenisi eklenir. Dağıtımda eski ve yeni sürüm bir süre aynı veritabanını kullandığı için bir göç önce ekler; eski sürümün kullandığı sütunu ancak sonraki bir yayın kaldırır.
+
 #### Bakım
 
 `PLACE_MAINTENANCE_ENABLED=true` (varsayılan) iken 15 dakikada bir: süresi geçmiş ama bir daha kullanılmamış yetkili oturumlar ve 10 dakikada dönülmemiş e-skylab girişleri silinir, düz kalmış giriş değerleri özetlenir. Normal oturumların sunucuda bitişi olmadığı için durur; kullanılmış ve süresi geçmiş bağlantılar saatlik sınırlar onları saydığı için durur.
@@ -471,6 +487,8 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
 | `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
+| `SchemaMigrationTests` | Göçler: boş veritabanı (iki kopya birden), Flyway'den önceki veritabanı, çift okul adresinde hiçbir şey değişmeden durma |
+| `FirstLoginTests` | Aynı kişinin aynı anda iki ilk girişinin tek hesap açtığı |
 | `MaintenanceTests` | Bakım işi |
 | `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |
 | `RetentionSweepTests` | İmha işinin kuralları (süreler, dry-run ile apply'ın aynı satırları seçmesi, ikinci koşunun bir şey değiştirmemesi, kilit, fren, partiler, günlük zamanlama, kişisiz log) |

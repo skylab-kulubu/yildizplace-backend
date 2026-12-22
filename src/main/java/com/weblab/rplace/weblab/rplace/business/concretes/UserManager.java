@@ -10,7 +10,6 @@ import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
-import com.weblab.rplace.weblab.rplace.entities.Role;
 import com.weblab.rplace.weblab.rplace.entities.User;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.UserTokenKind;
@@ -24,7 +23,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -149,18 +147,14 @@ public class UserManager implements UserService, UserDetailsService {
         return !isSchoolMailEnabled || CheckIfSchoolMailCorrect(schoolMail);
     }
 
-    // Serialized: school_mail has no unique constraint, and silent e-skylab logins in two tabs
-    // can arrive together for a new person. Place runs as a single instance.
+    // Silent e-skylab logins in two tabs can arrive together for a new person: the database lets one
+    // of them open the account and both read it back.
     @Override
-    public synchronized User findOrCreateUser(String schoolMail) {
+    public User findOrCreateUser(String schoolMail) {
         User user = userDao.findBySchoolMail(schoolMail);
-        if(user == null){
-            user = new User();
-            user.setAuthorities(Set.of(Role.ROLE_USER));
-            user.setLastPlacedAt(null);
-            user.setSchoolMail(schoolMail);
-
-            addUser(user);
+        if (user == null) {
+            userDao.createIfAbsent(schoolMail);
+            user = userDao.findBySchoolMail(schoolMail);
         }
         return user;
     }
@@ -207,12 +201,6 @@ public class UserManager implements UserService, UserDetailsService {
         String regex = "^[a-z0-9.]+@std\\.yildiz\\.edu\\.tr$";
 
         return Pattern.matches(regex, schoolMail.toLowerCase());
-    }
-
-    @Override
-    public Result addUser(User user){
-        userDao.save(user);
-        return new SuccessResult(Messages.userSuccessfullyAdded);
     }
 
     @Override

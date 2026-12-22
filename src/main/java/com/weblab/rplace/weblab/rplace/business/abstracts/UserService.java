@@ -22,8 +22,6 @@ public interface UserService extends UserDetailsService {
     // The account of this (lowercase) school address, opened with ROLE_USER if there is none.
     User findOrCreateUser(String schoolMail);
 
-    Result addUser(User user);
-
     DataResult<User> getUserById(int id);
 
     DataResult<User> getUserBySchoolMail(String schoolMail);

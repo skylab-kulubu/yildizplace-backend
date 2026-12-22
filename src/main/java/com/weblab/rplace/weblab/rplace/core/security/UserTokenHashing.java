@@ -8,8 +8,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Moves login link and session values that versions before hashing stored in the
- * clear to their SHA-256. Runs on every start, after Hibernate has added
- * token_hash and before the server takes requests, so the values in the mails and
+ * clear to their SHA-256. Runs on every start, after the schema
+ * migrations and before the server takes requests, so the values in the mails and
  * cookies people already have keep working: nobody is logged out and no mailed link
  * stops working. Idempotent; a start with nothing in the clear changes nothing.
  */
