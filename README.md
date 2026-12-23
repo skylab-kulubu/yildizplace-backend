@@ -13,7 +13,7 @@
   <p>
     <a href="https://place.yildizskylab.com"><img src="https://img.shields.io/badge/Canlı-place.yildizskylab.com-003694?style=for-the-badge" alt="Canlı" /></a>
     <img src="https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white" alt="Java 21" />
-    <img src="https://img.shields.io/badge/Spring_Boot-4.2.0-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 4.2.0" />
+    <img src="https://img.shields.io/badge/Spring_Boot-4.2.1-6DB33F?style=flat-square&logo=springboot&logoColor=white" alt="Spring Boot 4.2.1" />
     <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
     <a href="https://github.com/skylab-kulubu/yildizplace-backend/pkgs/container/yildizplace-backend"><img src="https://img.shields.io/badge/GHCR-yildizplace--backend-2496ED?style=flat-square&logo=docker&logoColor=white" alt="GHCR imajı" /></a>
   </p>
@@ -144,7 +144,7 @@ Platformun genel mimarisi ve bütün depolar: [e-skylab](https://github.com/skyl
 | Katman | Seçim |
 |---|---|
 | Dil | Java (kaynak seviyesi 17; imaj ve CI JDK 21, `eclipse-temurin:21-jre-alpine`) |
-| Çatı | Spring Boot 4.2.0 (Web MVC, WebSocket, Data JPA, Security, Validation, Mail) |
+| Çatı | Spring Boot 4.2.1 (Web MVC, WebSocket, Data JPA, Security, Validation, Mail) |
 | Veritabanı | PostgreSQL 17 (compose, CI ve testler); şema Flyway göçleriyle |
 | Canlı tuval | Spring WebSocket, SockJS üzerinden STOMP, basit broker (`/topic`) |
 | OIDC istemcisi | Nimbus `oauth2-oidc-sdk` 11.39.1 |
