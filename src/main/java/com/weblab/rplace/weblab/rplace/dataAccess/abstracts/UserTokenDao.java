@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 
@@ -40,6 +41,13 @@ public interface UserTokenDao extends JpaRepository<UserToken, Integer>{
     @Modifying
     @Query("DELETE FROM UserToken t WHERE t.tokenHash = :tokenHash AND (t.kind IS NULL OR t.kind = com.weblab.rplace.weblab.rplace.entities.UserTokenKind.SESSION)")
     int deleteSession(String tokenHash);
+
+    // Lets a session place pixels until then, and returns 0 if it is gone: a deleted one is never
+    // written back.
+    @Transactional
+    @Modifying
+    @Query("UPDATE UserToken t SET t.validUntil = :validUntil, t.cloudflareToken = :cloudflareToken WHERE t.id = :id")
+    int extend(int id, LocalDateTime validUntil, String cloudflareToken);
 
     // Elevated sessions past their end (only they have one); nobody can use them any more.
     @Transactional

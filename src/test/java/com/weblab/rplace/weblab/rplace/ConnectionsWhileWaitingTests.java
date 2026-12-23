@@ -30,6 +30,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * While a request waits for the mail server or Turnstile it holds no database connection
@@ -79,12 +80,15 @@ class ConnectionsWhileWaitingTests {
 
 		Cookie session = logIn("bekleyen.istek@std.yildiz.edu.tr");
 		extend(session).andExpect(jsonPath("$.success").value(true));
+		assertThat(database.queryForObject("SELECT count(*) FROM user_tokens WHERE kind = 'SESSION'"
+				+ " AND cloudflare_token = 'turnstile-passed' AND valid_until IS NOT NULL", Integer.class)).isEqualTo(1);
 
 		assertThat(duringMail).hasValue(0);
 		assertThat(duringTurnstile).hasValue(0);
 	}
 
-	// The session is read before the wait and written after it: the write must not bring a deleted row back.
+	// Someone logs out in another tab meanwhile: the session is read before the wait and written after
+	// it, and the write must not bring the deleted row back.
 	@Test
 	void aSessionThatEndsDuringTheWaitStaysEnded() throws Exception {
 		Cookie session = logIn("biten.oturum@std.yildiz.edu.tr");
@@ -93,7 +97,10 @@ class ConnectionsWhileWaitingTests {
 			return true;
 		});
 
-		extend(session).andExpect(jsonPath("$.success").value(false));
+		extend(session)
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("session_not_found"));
 
 		assertThat(database.queryForObject("SELECT count(*) FROM user_tokens WHERE kind = 'SESSION'", Integer.class)).isZero();
 	}

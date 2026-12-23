@@ -178,9 +178,10 @@ public class UserTokenManager implements UserTokenService {
         }
 
         LocalDateTime newExpiryDate = LocalDateTime.now().plusSeconds(90);
-        userToken.setValidUntil(newExpiryDate);
-        userToken.setCloudflareToken(tokenExtendRequestDto.getSecurityToken());
-        userTokenDao.save(userToken);
+        // The session may have ended (a logout in another tab) while Turnstile answered.
+        if (userTokenDao.extend(userToken.getId(), newExpiryDate, tokenExtendRequestDto.getSecurityToken()) == 0) {
+            return ErrorDataResult.withCode(Messages.tokenNotFound, ErrorCodes.SESSION_NOT_FOUND);
+        }
 
         long unixValidUntil = newExpiryDate
                 .atZone(ZoneId.systemDefault())
