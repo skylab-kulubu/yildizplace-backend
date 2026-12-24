@@ -8,16 +8,13 @@ import java.util.List;
 
 import com.weblab.rplace.weblab.rplace.business.abstracts.*;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
-import com.weblab.rplace.weblab.rplace.core.utilities.ratelimit.RateLimitService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.entities.PixelLog;
 import com.weblab.rplace.weblab.rplace.entities.Role;
-import com.weblab.rplace.weblab.rplace.entities.User;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.dtos.FillDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.PixelDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.ProtectedPixelRequestDto;
-import io.github.bucket4j.Bucket;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.SneakyThrows;
@@ -48,7 +45,6 @@ public class PixelManager implements PixelService {
 
 	private final ModerationAudit audit;
 	private final UserTokenService userTokenService;
-	private final RateLimitService rateLimitService;
 
 	@Value("${canvas.max.pixel.x}")
 	private String canvasMaxPixelX;
@@ -62,14 +58,13 @@ public class PixelManager implements PixelService {
 	@Value("${final.pixel.enabled}")
 	private Boolean isFinalPixelEnabled;
 
-	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, RateLimitService rateLimitService, ModerationAudit audit) {
+	public PixelManager(BanService banService, PixelDao pixelDao, @Lazy PixelLogService pixelLogService, UserService userService, FinalPixelService finalPixelService, UserTokenService userTokenService, ModerationAudit audit) {
 		this.banService = banService;
 		this.pixelDao = pixelDao;
 		this.pixelLogService = pixelLogService;
 		this.userService = userService;
 		this.finalPixelService = finalPixelService;
 		this.userTokenService = userTokenService;
-		this.rateLimitService = rateLimitService;
 		this.audit = audit;
 	}
 
@@ -111,53 +106,51 @@ public class PixelManager implements PixelService {
 		var loggedInUserResult = userService.getAuthenticatedUser();
 
 		if (!loggedInUserResult.isSuccess()) {
-			return new ErrorDataResult<>(loggedInUserResult.getMessage());
+			return ErrorDataResult.withCode(loggedInUserResult.getMessage(), loggedInUserResult.getCode());
 		}
 
 		var loggedInUser = loggedInUserResult.getData();
 
 		var userResult = userService.getUserBySchoolMail(loggedInUser.getSchoolMail());
 		if (!userResult.isSuccess()) {
-			return new ErrorDataResult(userResult.getMessage());
+			return ErrorDataResult.withCode(userResult.getMessage(), userResult.getCode());
 		}
 
 		if(isSchoolMailEnabled && !CheckIfSchoolMailCorrect(userResult.getData().getSchoolMail())){
-			return new ErrorDataResult(Messages.invalidSchoolMailToAddPixel);
+			return ErrorDataResult.withCode(Messages.invalidSchoolMailToAddPixel, ErrorCodes.SCHOOL_MAIL_REQUIRED);
 		}
 
 
 		var ipBanResult = banService.isIpBanned(ipAddress);
 		if(ipBanResult.isSuccess()){
-			return new ErrorDataResult(ipBanResult.getMessage());
+			return ErrorDataResult.withCode(ipBanResult.getMessage(), ErrorCodes.BANNED);
 		}
 
 
 		var userBanResult = banService.isUserBanned(userResult.getData().getSchoolMail());
 		if(userBanResult.isSuccess()){
-			return new ErrorDataResult(userBanResult.getMessage());
+			return ErrorDataResult.withCode(userBanResult.getMessage(), ErrorCodes.BANNED);
 		}
 
 		var userTokenResult = userTokenService.getAuthenticatedUsersToken();
 		if (!userTokenResult.isSuccess()) {
-			return new ErrorDataResult(userTokenResult.getMessage());
+			return ErrorDataResult.withCode(userTokenResult.getMessage(), userTokenResult.getCode());
 		}
 		var userToken = userTokenResult.getData();
 		LocalDateTime validUntil = userToken.getValidUntil();
 		if (validUntil == null || validUntil.isBefore(LocalDateTime.now())) {
-			return new ErrorDataResult(Messages.tokenExpired);
-		}
-
-
-
-		if(!CheckIfLastPlacedTimeCorrect(userResult.getData(), userToken)){
-			return new ErrorDataResult(Messages.lastPlacedTimeMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.tokenExpired, ErrorCodes.TURNSTILE_EXPIRED);
 		}
 
 		if (isFinalPixelEnabled) {
 			var finalPixelResult = finalPixelService.getFinalPixelByXAndY(pixel.getX(), pixel.getY());
 
 			if (!finalPixelResult.isSuccess()) {
-				return new ErrorDataResult(finalPixelResult.getMessage());
+				return ErrorDataResult.withCode(finalPixelResult.getMessage(), finalPixelResult.getCode());
+			}
+
+			if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
+				return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
 			}
 
 			// A cell nobody has painted yet has no row: it gets one, in the final colour.
@@ -177,13 +170,17 @@ public class PixelManager implements PixelService {
 
 		//pixel rengi doğru mu?
 		if(!CheckIfColorsCorrect(pixel)){
-			return new ErrorDataResult(Messages.colorMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.colorMustBeCorrect, ErrorCodes.COLOR_INVALID);
 		}
 
 		if(!CheckIfPixelInsideCanvas(pixel)){
-			return new ErrorDataResult(Messages.pixelMustBeInsideCanvas);
+			return ErrorDataResult.withCode(Messages.pixelMustBeInsideCanvas, ErrorCodes.PIXEL_OUTSIDE_CANVAS);
 		}
 
+		// Last, so that a refused pixel does not start the wait.
+		if (!mayPlaceNow(userResult.getData().getId(), userToken)) {
+			return ErrorDataResult.withCode(Messages.lastPlacedTimeMustBeCorrect, ErrorCodes.PIXEL_COOLDOWN);
+		}
 
 		if(CheckIfPixelExists(pixel) == true) {
 			var pixelToChange = pixelDao.findByXAndY(pixel.getX(), pixel.getY());
@@ -215,21 +212,9 @@ public class PixelManager implements PixelService {
 	}
 
 	// Admins and moderators do not wait between pixels: by the session's role, not the authorities table (ADR 0060).
-	private boolean CheckIfLastPlacedTimeCorrect(User user, UserToken session) {
-
-		if (user.getLastPlacedAt() == null) {
-			return true;
-		}
-
-		if(session.grantedRoles().contains(Role.ROLE_MODERATOR) || session.grantedRoles().contains(Role.ROLE_ADMIN)){
-			return true;
-		}
-
-		if(user.getLastPlacedAt().getTime() + 3000 < new Date().getTime()){
-			return true;
-		}
-		return false;
-
+	private boolean mayPlaceNow(int userId, UserToken session) {
+		boolean withoutWaiting = session.grantedRoles().contains(Role.ROLE_MODERATOR) || session.grantedRoles().contains(Role.ROLE_ADMIN);
+		return userService.claimPlacement(userId, withoutWaiting);
 	}
 
 	// The area of a fill in the audit log: x1,y1-x2,y2.
@@ -239,10 +224,14 @@ public class PixelManager implements PixelService {
 
 	@Override
 	public boolean isAllowedColor(String color) {
-		return color != null && CheckIfColorsCorrect(Pixel.builder().color(color).build());
+		return CheckIfColorsCorrect(Pixel.builder().color(color).build());
 	}
 
 	private boolean CheckIfColorsCorrect(Pixel pixel){
+
+		if (pixel.getColor() == null) {
+			return false;
+		}
 
 		List<String> colorsToCheck = Arrays.asList(
 				"0x6d001a", "6d001a",
@@ -309,7 +298,7 @@ public class PixelManager implements PixelService {
 		Date endDate = new Date(unixEndDate * 1000);
 
 		if (!result.isSuccess()){
-			return new ErrorDataResult<>(Messages.getPixelsUnsuccessful);
+			return ErrorDataResult.withCode(Messages.getPixelsUnsuccessful, result.getCode());
 		}
 
 		List<PixelDto> pixelDtos = new ArrayList<>();
@@ -333,11 +322,11 @@ public class PixelManager implements PixelService {
 	public DataResult<FillDto> fill(FillDto fillDto, String ipAddress) {
 
 		if(!CheckIfColorsCorrect(Pixel.builder().color(fillDto.getColor()).build())){
-			return new ErrorDataResult<>(Messages.colorMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.colorMustBeCorrect, ErrorCodes.COLOR_INVALID);
 		}
 
 		if (fillDto.getStartX() > fillDto.getEndX() || fillDto.getStartY() > fillDto.getEndY()) {
-			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.fillAreaMustBeCorrect, ErrorCodes.FILL_AREA_INVALID);
 		}
 
 		pixelDao.updateColors(fillDto.getColor(), fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
@@ -352,7 +341,7 @@ public class PixelManager implements PixelService {
 	public DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress) {
 
 		if (fillDto.getStartX() > fillDto.getEndX() || fillDto.getStartY() > fillDto.getEndY()) {
-			return new ErrorDataResult<>(Messages.fillAreaMustBeCorrect);
+			return ErrorDataResult.withCode(Messages.fillAreaMustBeCorrect, ErrorCodes.FILL_AREA_INVALID);
 		}
 
 		pixelDao.bringBackPreviousPixels(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
@@ -368,26 +357,19 @@ public class PixelManager implements PixelService {
 
 		var userTokenResult = userTokenService.getAuthenticatedUsersToken();
 		if (!userTokenResult.isSuccess()) {
-			return new ErrorDataResult<>(userTokenResult.getMessage());
+			return ErrorDataResult.withCode(userTokenResult.getMessage(), userTokenResult.getCode());
 		}
 		var userToken = userTokenResult.getData();
-
-		Bucket bucket = rateLimitService.resolveBucket(String.valueOf(userToken.getUserId()));
-
-		if (!bucket.tryConsume(1)) {
-			return new ErrorDataResult<>(Messages.tooManyRequests);
-		}
-
 
 		String incomingToken = protectedPixelRequestDto.getToken();
 		String savedToken = userToken.getCloudflareToken();
 
 		if (savedToken == null || !savedToken.equals(incomingToken)) {
-			return new ErrorDataResult<>(Messages.tokenInvalidOrNotMatched);
+			return ErrorDataResult.withCode(Messages.tokenInvalidOrNotMatched, ErrorCodes.TURNSTILE_MISMATCH);
 		}
 
 		if (userToken.getValidUntil() == null || userToken.getValidUntil().isBefore(LocalDateTime.now())) {
-			return new ErrorDataResult<>(Messages.tokenExpired);
+			return ErrorDataResult.withCode(Messages.tokenExpired, ErrorCodes.TURNSTILE_EXPIRED);
 		}
 
 
@@ -396,7 +378,7 @@ public class PixelManager implements PixelService {
 
 			log.debug("addProtectedPixel: the number did not decrypt to a cell");
 
-			return new ErrorDataResult<>(Messages.invalidOrExpiredRequest);
+			return ErrorDataResult.withCode(Messages.invalidOrExpiredRequest, ErrorCodes.PIXEL_REQUEST_INVALID);
 		}
 
 		Pixel pixelToSend = Pixel.builder()

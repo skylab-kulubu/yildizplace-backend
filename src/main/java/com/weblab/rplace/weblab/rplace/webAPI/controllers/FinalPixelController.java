@@ -25,8 +25,7 @@ public class FinalPixelController {
     // The whole picture as [{"x":0,"y":0,"color":"ffffff"}, ...]; replaces the one before.
     @PutMapping
     public ResponseEntity<Result> replace(@RequestBody List<FinalPixelDto> pixels) {
-        Result result = finalPixelService.replaceAll(pixels);
-        return result.isSuccess() ? ResponseEntity.ok(result) : ResponseEntity.badRequest().body(result);
+        return Answers.of(finalPixelService.replaceAll(pixels));
     }
 
     @GetMapping("/summary")

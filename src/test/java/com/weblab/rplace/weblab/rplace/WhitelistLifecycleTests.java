@@ -105,7 +105,7 @@ class WhitelistLifecycleTests {
 		revoke(moderator, old);
 		entry("Cakisma@Example.com");
 
-		restore(moderator, old).andExpect(status().isConflict()).andExpect(jsonPath("$.success").value(false));
+		restore(moderator, old).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("whitelist_restore_conflict"));
 		assertThat(database.queryForObject("SELECT revoked_at FROM whitelisted_mails WHERE id = ?", Object.class, old)).isNotNull();
 	}
 
@@ -126,7 +126,7 @@ class WhitelistLifecycleTests {
 	void anUnknownEntryIsNotFound() throws Exception {
 		Cookie moderator = moderator("liste.moderator5@std.yildiz.edu.tr");
 
-		revoke(moderator, 999999).andExpect(status().isNotFound()).andExpect(jsonPath("$.success").value(false));
+		revoke(moderator, 999999).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("whitelist_entry_not_found"));
 		restore(moderator, 999999).andExpect(status().isNotFound());
 	}
 

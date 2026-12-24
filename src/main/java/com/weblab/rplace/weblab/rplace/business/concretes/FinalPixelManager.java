@@ -4,6 +4,7 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.FinalPixelService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.PixelService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.DataResult;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorDataResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
@@ -63,7 +64,7 @@ public class FinalPixelManager implements FinalPixelService {
     public DataResult<FinalPixel> getFinalPixelByXAndY(int x, int y) {
         var finalPixel = finalPixelDao.findByXAndY(x, y);
         if (finalPixel.isEmpty()) {
-            return new ErrorDataResult<>(Messages.finalPixelNotFound);
+            return ErrorDataResult.withCode(Messages.finalPixelNotFound, ErrorCodes.FINAL_PIXEL_NOT_FOUND);
         }
         return new SuccessDataResult<>(finalPixel.get(), Messages.finalPixelRetrieved);
     }
@@ -72,23 +73,23 @@ public class FinalPixelManager implements FinalPixelService {
     @Transactional
     public Result replaceAll(List<FinalPixelDto> pixels) {
         if (pixels == null || pixels.isEmpty()) {
-            return new ErrorResult(Messages.finalPixelsInvalid + " Liste boş.");
+            return new ErrorResult(Messages.finalPixelsInvalid + " Liste boş.", ErrorCodes.FINAL_PIXELS_INVALID);
         }
         long canvasCells = (long) (maxX + 1) * (maxY + 1);
         if (pixels.size() > canvasCells) {
-            return new ErrorResult(Messages.finalPixelsInvalid + " Listede tuvaldekinden (" + canvasCells + ") çok hücre var.");
+            return new ErrorResult(Messages.finalPixelsInvalid + " Listede tuvaldekinden (" + canvasCells + ") çok hücre var.", ErrorCodes.FINAL_PIXELS_INVALID);
         }
         Set<Long> cells = new HashSet<>();
         for (int i = 0; i < pixels.size(); i++) {
             FinalPixelDto pixel = pixels.get(i);
             if (pixel == null || pixel.getX() == null || pixel.getY() == null || pixel.getX() < 0 || pixel.getX() > maxX || pixel.getY() < 0 || pixel.getY() > maxY) {
-                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin konumu eksik ya da tuvalin dışında.");
+                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin konumu eksik ya da tuvalin dışında.", ErrorCodes.FINAL_PIXELS_INVALID);
             }
             if (!pixelService.isAllowedColor(pixel.getColor())) {
-                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin rengi paletin dışında.");
+                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücrenin rengi paletin dışında.", ErrorCodes.FINAL_PIXELS_INVALID);
             }
             if (!cells.add(((long) pixel.getX() << 32) | pixel.getY().longValue())) {
-                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücre listede iki kez var.");
+                return new ErrorResult(Messages.finalPixelsInvalid + " " + (i + 1) + ". hücre listede iki kez var.", ErrorCodes.FINAL_PIXELS_INVALID);
             }
         }
 

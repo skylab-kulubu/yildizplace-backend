@@ -10,7 +10,6 @@ import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
-import com.weblab.rplace.weblab.rplace.entities.Role;
 import com.weblab.rplace.weblab.rplace.entities.User;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.UserTokenKind;
@@ -23,12 +22,15 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.Date;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
 public class UserManager implements UserService, UserDetailsService {
+
+    // Between two pixels of one person.
+    private static final Duration PLACEMENT_WAIT = Duration.ofSeconds(3);
 
     private final UserDao userDao;
 
@@ -149,18 +151,14 @@ public class UserManager implements UserService, UserDetailsService {
         return !isSchoolMailEnabled || CheckIfSchoolMailCorrect(schoolMail);
     }
 
-    // Serialized: school_mail has no unique constraint, and silent e-skylab logins in two tabs
-    // can arrive together for a new person. Place runs as a single instance.
+    // Silent e-skylab logins in two tabs can arrive together for a new person: the database lets one
+    // of them open the account and both read it back.
     @Override
-    public synchronized User findOrCreateUser(String schoolMail) {
+    public User findOrCreateUser(String schoolMail) {
         User user = userDao.findBySchoolMail(schoolMail);
-        if(user == null){
-            user = new User();
-            user.setAuthorities(Set.of(Role.ROLE_USER));
-            user.setLastPlacedAt(null);
-            user.setSchoolMail(schoolMail);
-
-            addUser(user);
+        if (user == null) {
+            userDao.createIfAbsent(schoolMail);
+            user = userDao.findBySchoolMail(schoolMail);
         }
         return user;
     }
@@ -210,17 +208,11 @@ public class UserManager implements UserService, UserDetailsService {
     }
 
     @Override
-    public Result addUser(User user){
-        userDao.save(user);
-        return new SuccessResult(Messages.userSuccessfullyAdded);
-    }
-
-    @Override
     public DataResult<User> getUserById(int id) {
         User result = userDao.findById(id);
 
         if (result == null) {
-            return new ErrorDataResult<>(Messages.userNotFound);
+            return ErrorDataResult.withCode(Messages.userNotFound, ErrorCodes.USER_NOT_FOUND);
         }
 
         return new SuccessDataResult<>(result, Messages.userFound);
@@ -231,7 +223,7 @@ public class UserManager implements UserService, UserDetailsService {
         User result = userDao.findBySchoolMail(schoolMail);
 
         if (result == null) {
-            return new ErrorDataResult<>(Messages.userNotFound);
+            return ErrorDataResult.withCode(Messages.userNotFound, ErrorCodes.USER_NOT_FOUND);
         }
 
         return new SuccessDataResult<>(result, Messages.userFound);
@@ -243,6 +235,13 @@ public class UserManager implements UserService, UserDetailsService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String usersSchoolMail = authentication.getName();
         return getUserBySchoolMail(usersSchoolMail);
+    }
+
+    @Override
+    public boolean claimPlacement(int userId, boolean withoutWaiting) {
+        Date now = new Date();
+        Date lastPlacedBefore = new Date(now.getTime() - PLACEMENT_WAIT.toMillis());
+        return userDao.claimPlacement(userId, now, lastPlacedBefore, withoutWaiting) > 0;
     }
 
     @Override

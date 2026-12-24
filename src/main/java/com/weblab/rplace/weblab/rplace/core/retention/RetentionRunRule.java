@@ -13,8 +13,8 @@ import java.time.Instant;
 
 /**
  * One rule's counts in one run (RetentionRun): what it matched and changed, nothing
- * about which rows. Written by RetentionSweep; the entity is here so that ddl-auto
- * creates the table.
+ * about which rows. Written by RetentionSweep; the entity is here so that the
+ * start checks the table (ddl-auto=validate).
  */
 @Data
 @NoArgsConstructor
