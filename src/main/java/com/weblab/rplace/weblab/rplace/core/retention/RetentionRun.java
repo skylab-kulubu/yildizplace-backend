@@ -15,7 +15,7 @@ import java.time.Instant;
  * The receipt of one periodic destruction run, without personal data: mode, trigger,
  * the event end it used, times and outcome. No code path deletes it (the regulation's
  * destruction record, kept at least three years). Written by RetentionSweep; the entity
- * is here so that ddl-auto creates the table.
+ * is here so that the start checks the table (ddl-auto=validate).
  */
 @Data
 @NoArgsConstructor

@@ -67,7 +67,7 @@ public class BanManager implements BanService {
         var loggedInUser = loggedInUserResult.getData();
 
         if(CheckIfIpAlreadyBanned(ip)){
-            return new ErrorResult(Messages.ipAlreadyBanned);
+            return new ErrorResult(Messages.ipAlreadyBanned, ErrorCodes.IP_ALREADY_BANNED);
         }
 
 
@@ -107,11 +107,11 @@ public class BanManager implements BanService {
 
         // The ban would end the very session that could lift it.
         if (schoolMail.equals(loggedInUser.getSchoolMail())) {
-            return new ErrorResult(Messages.cannotBanYourself);
+            return new ErrorResult(Messages.cannotBanYourself, ErrorCodes.CANNOT_BAN_SELF);
         }
 
         if(CheckIfUserAlreadyBanned(schoolMail)){
-            return new ErrorResult(Messages.userAlreadyBanned);
+            return new ErrorResult(Messages.userAlreadyBanned, ErrorCodes.USER_ALREADY_BANNED);
         }
 
 
@@ -148,7 +148,7 @@ public class BanManager implements BanService {
     public Result unbanIp(String ip, String reason) {
         BannedIp bannedIp = bannedIpDao.findByIp(ip);
         if (bannedIp == null) {
-            return new ErrorResult(Messages.ipNotBanned);
+            return new ErrorResult(Messages.ipNotBanned, ErrorCodes.IP_NOT_BANNED);
         }
 
         bannedIpDao.delete(bannedIp);
@@ -162,12 +162,12 @@ public class BanManager implements BanService {
         schoolMail = User.normalizeSchoolMail(schoolMail);
         DataResult<User> userResult = userService.getUserBySchoolMail(schoolMail);
         if (!userResult.isSuccess()) {
-            return new ErrorResult(userResult.getMessage());
+            return new ErrorResult(userResult.getMessage(), userResult.getCode());
         }
 
         BannedUser bannedUser = bannedUserDao.findByBannedUser(userResult.getData());
         if (bannedUser == null) {
-            return new ErrorResult(Messages.userNotBanned);
+            return new ErrorResult(Messages.userNotBanned, ErrorCodes.USER_NOT_BANNED);
         }
 
         bannedUserDao.delete(bannedUser);
@@ -195,7 +195,7 @@ public class BanManager implements BanService {
         var result = bannedIpDao.findByIp(ip);
 
         if (result == null){
-            return new ErrorDataResult<>(Messages.ipNotBanned);
+            return ErrorDataResult.withCode(Messages.ipNotBanned, ErrorCodes.IP_NOT_BANNED);
         }
 
         return new SuccessDataResult<BannedIp>(result, Messages.ipBanned);
@@ -206,13 +206,13 @@ public class BanManager implements BanService {
         var bannedUserResult = userService.getUserBySchoolMail(bannedUserSchoolMail);
 
         if (!bannedUserResult.isSuccess()){
-            return new ErrorDataResult<>(bannedUserResult.getMessage());
+            return ErrorDataResult.withCode(bannedUserResult.getMessage(), bannedUserResult.getCode());
         }
 
         var result = bannedUserDao.findByBannedUser(bannedUserResult.getData());
 
         if (result == null){
-            return new ErrorDataResult<BannedUser>(Messages.userDoesNotExist);
+            return ErrorDataResult.withCode(Messages.userNotBanned, ErrorCodes.USER_NOT_BANNED);
         }
 
         return new SuccessDataResult<BannedUser>(result, Messages.userIsBanned);

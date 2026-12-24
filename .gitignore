@@ -13,6 +13,7 @@ HELP.md
 data/
 *.dump
 *.sql
+!/src/main/resources/db/migration/*.sql
 
 ### IntelliJ IDEA ###
 .idea

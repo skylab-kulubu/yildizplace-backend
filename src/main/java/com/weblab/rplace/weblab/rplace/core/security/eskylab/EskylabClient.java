@@ -179,14 +179,15 @@ public class EskylabClient {
         try {
             response = OIDCTokenResponseParser.parse(request.send());
         } catch (IOException e) {
-            throw new EskylabLoginException("token endpoint unreachable: " + e.getClass().getSimpleName());
+            throw new EskylabLoginException("token endpoint unreachable: " + e.getClass().getSimpleName(), EskylabLoginException.LOGIN_PROVIDER_UNAVAILABLE);
         } catch (ParseException e) {
             // The parse error may quote the response, and the response holds the tokens.
             throw new EskylabLoginException("token endpoint answer could not be read");
         }
         if (!response.indicatesSuccess()) {
             var error = response.toErrorResponse().getErrorObject();
-            throw new EskylabLoginException("token endpoint refused the code: " + error.getCode() + " (HTTP " + error.getHTTPStatusCode() + ")");
+            throw new EskylabLoginException("token endpoint refused the code: " + error.getCode() + " (HTTP " + error.getHTTPStatusCode() + ")",
+                    error.getHTTPStatusCode() >= 500 ? EskylabLoginException.LOGIN_PROVIDER_UNAVAILABLE : EskylabLoginException.ERROR);
         }
 
         JWT idToken = ((OIDCTokenResponse) response.toSuccessResponse()).getOIDCTokens().getIDToken();
@@ -240,7 +241,7 @@ public class EskylabClient {
                     new JWSVerificationKeySelector<>(SIGNING_ALGORITHMS, keys), null);
             return new Discovered(metadata, validator);
         } catch (GeneralException | IOException e) {
-            throw new EskylabLoginException("Keycloak discovery at " + issuer + " failed: " + e.getMessage());
+            throw new EskylabLoginException("Keycloak discovery at " + issuer + " failed: " + e.getMessage(), EskylabLoginException.LOGIN_PROVIDER_UNAVAILABLE);
         }
     }
 }

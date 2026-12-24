@@ -136,7 +136,33 @@ class FinalPixelTests {
 		mockMvc.perform(post("/api/pixels/addPixel").cookie(moderator)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"x\":21,\"y\":30,\"color\":\"ffffff\"}"))
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("final_pixel_not_found"));
+	}
+
+	@Test
+	void inFinalModeAPersonStillWaitsBetweenPixelsAndAModeratorDoesNot() throws Exception {
+		load("[{\"x\":40,\"y\":50,\"color\":\"ff4500\"},{\"x\":41,\"y\":50,\"color\":\"ff4500\"}]").andExpect(status().isOk());
+		Cookie person = eskylabSession("final.kisi@std.yildiz.edu.tr");
+		Cookie moderator = eskylabSession("final.beklemez@std.yildiz.edu.tr", "place:moderator");
+		passTurnstile(person);
+		passTurnstile(moderator);
+
+		placeProtected(person, 40, 50).andExpect(status().isOk()).andExpect(jsonPath("$.data.color").value("ff4500"));
+		placeProtected(person, 41, 50)
+				.andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("pixel_cooldown"));
+
+		placeProtected(moderator, 40, 50).andExpect(status().isOk());
+		placeProtected(moderator, 41, 50).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+	}
+
+	private ResultActions placeProtected(Cookie session, int x, int y) throws Exception {
+		return mockMvc.perform(post("/api/pixels/addProtectedPixel").cookie(session)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"color\":\"ffffff\",\"number\":" + PlaceApi.packed(x, y) + ",\"token\":\"turnstile-passed\"}"));
 	}
 
 	private ResultActions load(String pixels) throws Exception {

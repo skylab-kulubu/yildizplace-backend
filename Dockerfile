@@ -26,4 +26,13 @@ COPY --from=build /app/target/*.jar app.jar
 USER 10001:10001
 # Configuration comes from environment variables; see README.
 EXPOSE 8080
+# The container's health check asks GET /health: the application answers and reaches its database.
+# Swarm sends traffic to a new task only once it is healthy, so a start-first deploy moves over when
+# the new one can serve. start-period covers the JVM's start; 6 retries 10 s apart let a database
+# restart pass without a restart of the application. wget is BusyBox's, already in Alpine. A Health
+# Check set on the Dokploy service replaces this one.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=120s --start-interval=2s --retries=6 \
+  CMD wget -q -T 4 -O /dev/null "http://127.0.0.1:${SERVER_PORT:-8080}/health" || exit 1
+# java is PID 1: on SIGTERM it takes no new requests, closes the canvas sockets and lets the requests
+# in flight finish for up to 20 s (application.properties). Give the service a stop grace period of 30 s.
 ENTRYPOINT ["java", "-jar", "app.jar"]

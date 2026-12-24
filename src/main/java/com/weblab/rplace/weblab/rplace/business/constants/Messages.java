@@ -23,7 +23,6 @@ public class Messages {
     public static String emailSent = "E-posta başarıyla gönderildi!";
     public static String  emailNotSent = "E-posta şu an gönderilemedi. Lütfen birkaç dakika sonra yeniden deneyin.";
     public static String userDoesNotExist = "Bu kullanıcı mevcut değil!";
-    public static String userSuccessfullyAdded = "Kullanıcı başarıyla eklendi!";
     public static String registrationSuccessful = "Giriş bağlantısı gönderildi! Lütfen spam ve gereksiz kutuları dahil gelen kutunuzu kontrol ediniz!";
     public static String invalidSchoolMail = "Kayıt başarısız! Lütfen @std.yildiz.edu.tr ile biten okul mailinizi giriniz!";
     public static String tokenNotFound = "Token bulunamadı!";
@@ -82,6 +81,12 @@ public class Messages {
     public static String tokenExtended = "Token süresi uzatıldı!";
     public static String tokenExpired = "Token süresi doldu!";
     public static String tokenInvalidOrNotMatched = "Token geçersiz veya eşleşmiyor!";
-    public static String tooManyRequests = "Çok fazla istek!";
+    public static String requestMalformed = "İstek okunamadı! Gövde geçerli bir JSON olmalı.";
+    public static String paramMissing = "İstekte zorunlu bir alan eksik!";
+    public static String paramInvalid = "İstekteki bir alan geçersiz!";
+    public static String notFound = "Böyle bir adres yok!";
+    public static String methodNotAllowed = "Bu adres bu istek yöntemini kabul etmiyor!";
+    public static String requestInvalid = "Geçersiz istek!";
+    public static String internalError = "Beklenmeyen bir hata oluştu! Lütfen biraz sonra yeniden deneyin.";
     public static String otherOrigin = "Bu istek yalnız Place'in kendi sayfasından yapılabilir.";
 }

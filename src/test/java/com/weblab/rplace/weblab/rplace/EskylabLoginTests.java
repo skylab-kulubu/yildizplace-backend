@@ -38,6 +38,7 @@ import static com.weblab.rplace.weblab.rplace.FakeEskylab.FRONTEND;
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.claims;
 import static com.weblab.rplace.weblab.rplace.MailLogin.openLink;
 import static com.weblab.rplace.weblab.rplace.PlaceApi.placeAPixelWith;
+import static com.weblab.rplace.weblab.rplace.PlaceApi.sessionWorks;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -115,7 +116,7 @@ class EskylabLoginTests {
 				.andExpect(cookie().secure("user_token", true))
 				.andReturn().getResponse().getCookie("user_token");
 
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -250,7 +251,7 @@ class EskylabLoginTests {
 		var login = start(mockMvc);
 		URI back = FakeEskylab.logIn(login.authorizationRequest(), claims("school_email", "ali.kaya@std.yildiz.edu.tr"));
 
-		assertRefused(returnFromKeycloak(mockMvc, withParameter(back, "state", "made-up-state"), login.browser()));
+		assertRefused(returnFromKeycloak(mockMvc, withParameter(back, "state", "made-up-state"), login.browser()), "login_expired");
 	}
 
 	@Test
@@ -262,7 +263,7 @@ class EskylabLoginTests {
 
 		// The same authorization request again: Keycloak hands out a fresh code for the used state.
 		URI replay = FakeEskylab.logIn(login.authorizationRequest(), claims);
-		assertRefused(returnFromKeycloak(mockMvc, replay, login.browser()));
+		assertRefused(returnFromKeycloak(mockMvc, replay, login.browser()), "login_expired");
 	}
 
 	@Test
@@ -271,7 +272,7 @@ class EskylabLoginTests {
 		URI back = FakeEskylab.logIn(attacker.authorizationRequest(), claims("school_email", "saldirgan@std.yildiz.edu.tr"));
 		Cookie victim = start(mockMvc).browser();
 
-		assertRefused(returnFromKeycloak(mockMvc, back, victim));
+		assertRefused(returnFromKeycloak(mockMvc, back, victim), "login_other_browser");
 	}
 
 	@Test
@@ -279,7 +280,7 @@ class EskylabLoginTests {
 		var login = start(mockMvc);
 		URI back = FakeEskylab.logIn(login.authorizationRequest(), claims("school_email", "ali.kaya@std.yildiz.edu.tr"));
 
-		assertRefused(returnFromKeycloak(mockMvc, back, null));
+		assertRefused(returnFromKeycloak(mockMvc, back, null), "login_other_browser");
 	}
 
 	@Test
@@ -288,7 +289,7 @@ class EskylabLoginTests {
 		URI back = FakeEskylab.logIn(login.authorizationRequest(), claims("school_email", "ali.kaya@std.yildiz.edu.tr"));
 		clock.advance(Duration.ofMinutes(11));
 
-		assertRefused(returnFromKeycloak(mockMvc, back, login.browser()));
+		assertRefused(returnFromKeycloak(mockMvc, back, login.browser()), "login_expired");
 	}
 
 	@Test
@@ -455,7 +456,7 @@ class EskylabLoginTests {
 				.andExpect(status().isForbidden())
 				.andExpect(cookie().doesNotExist("user_token"));
 
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
 	@Test
@@ -467,13 +468,17 @@ class EskylabLoginTests {
 				.andExpect(cookie().doesNotExist("user_token"))
 				.andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(302));
 
-		placeAPixelWith(mockMvc, session).andExpect(status().isOk());
+		placeAPixelWith(mockMvc, session).andExpect(sessionWorks());
 	}
 
-	/** Refused: back on the frontend with ?sso=error, and not logged in. */
+	/** Refused without a reason the person could act on: back on the frontend with ?sso=error, and not logged in. */
 	private static void assertRefused(ResultActions callback) throws Exception {
+		assertRefused(callback, "error");
+	}
+
+	private static void assertRefused(ResultActions callback, String ssoFlag) throws Exception {
 		callback.andExpect(status().isFound())
-				.andExpect(redirectedUrl(FRONTEND + "/?sso=error"))
+				.andExpect(redirectedUrl(FRONTEND + "/?sso=" + ssoFlag))
 				.andExpect(cookie().doesNotExist("user_token"));
 	}
 

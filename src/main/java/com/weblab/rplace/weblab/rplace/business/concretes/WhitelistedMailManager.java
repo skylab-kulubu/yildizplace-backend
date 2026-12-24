@@ -4,6 +4,7 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.UserService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.WhitelistedMailService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.DataResult;
+import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessDataResult;
@@ -44,7 +45,7 @@ public class WhitelistedMailManager implements WhitelistedMailService {
             return new SuccessResult(Messages.whitelistedMailExists);
         }
 
-        return new ErrorResult(Messages.whitelistedMailDoesNotExist);
+        return new ErrorResult(Messages.whitelistedMailDoesNotExist, ErrorCodes.WHITELIST_ENTRY_NOT_FOUND);
     }
 
     @Override

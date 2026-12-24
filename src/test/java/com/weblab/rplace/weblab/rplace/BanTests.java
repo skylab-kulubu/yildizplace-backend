@@ -90,6 +90,7 @@ class BanTests {
 		banUser(moderator, "yasak.baglanti@std.yildiz.edu.tr");
 
 		openLink(mockMvc, link)
+				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.success").value(false))
 				.andExpect(jsonPath("$.message").value(USER_BANNED))
 				.andExpect(jsonPath("$.code").value("banned"))
@@ -163,7 +164,7 @@ class BanTests {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.message").value(IP_BANNED))
 				.andExpect(jsonPath("$.code").value("banned"));
-		PlaceApi.placeAPixelWith(mockMvc, user, "198.51.100.1").andExpect(status().isOk());
+		PlaceApi.placeAPixelWith(mockMvc, user, "198.51.100.1").andExpect(PlaceApi.sessionWorks());
 	}
 
 	@Test
@@ -242,9 +243,42 @@ class BanTests {
 		eskylabSession("yasaksiz.kisi@std.yildiz.edu.tr");
 
 		mockMvc.perform(post("/api/bans/unbanUser").cookie(moderator).param("schoolMail", "yasaksiz.kisi@std.yildiz.edu.tr"))
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("user_not_banned"));
 		mockMvc.perform(post("/api/bans/unbanIp").cookie(moderator).param("ip", "192.0.2.99"))
-				.andExpect(jsonPath("$.success").value(false));
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("ip_not_banned"));
+	}
+
+	@Test
+	void askingWhetherSomeoneIsBannedIsAnsweredWithA200() throws Exception {
+		Cookie moderator = moderator("yasak.moderator13@std.yildiz.edu.tr");
+		eskylabSession("sorulan.kisi@std.yildiz.edu.tr");
+
+		mockMvc.perform(get("/api/bans/isUserBanned").cookie(moderator).param("schoolMail", "sorulan.kisi@std.yildiz.edu.tr"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("user_not_banned"));
+		mockMvc.perform(get("/api/bans/isIpBanned").cookie(moderator).param("ip", "192.0.2.98"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("ip_not_banned"));
+		mockMvc.perform(get("/api/bans/isUserBanned").cookie(moderator).param("schoolMail", "hic.olmayan@std.yildiz.edu.tr"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("user_not_found"));
+	}
+
+	@Test
+	void aSecondBanOnTheSamePersonIsAConflict() throws Exception {
+		Cookie moderator = moderator("yasak.moderator14@std.yildiz.edu.tr");
+		eskylabSession("iki.kez@std.yildiz.edu.tr");
+		banUser(moderator, "iki.kez@std.yildiz.edu.tr").andExpect(status().isOk());
+
+		banUser(moderator, "iki.kez@std.yildiz.edu.tr")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("user_already_banned"));
 	}
 
 	@Test
@@ -288,7 +322,9 @@ class BanTests {
 	void aModeratorCannotBanThemselves() throws Exception {
 		Cookie moderator = moderator("kendini.yasaklayan@std.yildiz.edu.tr");
 
-		banUser(moderator, "kendini.yasaklayan@std.yildiz.edu.tr").andExpect(jsonPath("$.success").value(false));
+		banUser(moderator, "kendini.yasaklayan@std.yildiz.edu.tr")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("cannot_ban_self"));
 		assertThat(bansOf("kendini.yasaklayan@std.yildiz.edu.tr")).isZero();
 	}
 
