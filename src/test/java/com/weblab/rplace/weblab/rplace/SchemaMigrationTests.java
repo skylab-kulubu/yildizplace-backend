@@ -60,7 +60,7 @@ class SchemaMigrationTests {
 		account("ayse.yilmaz@std.yildiz.edu.tr");
 		account("Ali.Kaya@std.yildiz.edu.tr");
 
-		migrate();
+		migrateFromBeforeTheMigrations();
 
 		// Taken as being at version 1, not built again.
 		assertThat(database.queryForList("SELECT type FROM flyway_schema_history ORDER BY installed_rank", String.class))
@@ -71,12 +71,22 @@ class SchemaMigrationTests {
 	}
 
 	@Test
+	void aDatabaseFromBeforeTheMigrationsStopsTheStartUnlessItIsAskedFor() {
+		buildAsBeforeTheMigrations();
+		account("Ali.Kaya@std.yildiz.edu.tr");
+
+		assertThatThrownBy(this::migrate).isInstanceOf(FlywayException.class)
+				.hasMessageContaining("no schema history table");
+		assertThat(addresses()).containsExactly("Ali.Kaya@std.yildiz.edu.tr");
+	}
+
+	@Test
 	void aRepeatedSchoolMailStopsTheStartAndChangesNothing() {
 		buildAsBeforeTheMigrations();
 		account("ayse.yilmaz@std.yildiz.edu.tr");
 		account("Ayse.Yilmaz@std.yildiz.edu.tr");
 
-		assertThatThrownBy(this::migrate).isInstanceOf(FlywayException.class)
+		assertThatThrownBy(this::migrateFromBeforeTheMigrations).isInstanceOf(FlywayException.class)
 				.hasMessageContaining("1 school addresses have more than one account")
 				// The log gets the number, not the address.
 				.hasMessageNotContaining("std.yildiz.edu.tr");
@@ -104,7 +114,7 @@ class SchemaMigrationTests {
 				+ "ADD CONSTRAINT authorities_role_check CHECK (" + roles + ")");
 		assertThat(constraints()).isNotEqualTo(ofANewOne);
 
-		migrate();
+		migrateFromBeforeTheMigrations();
 		assertThat(constraints()).containsExactlyElementsOf(ofANewOne);
 	}
 
@@ -115,7 +125,7 @@ class SchemaMigrationTests {
 		account("Ali.Kaya@std.yildiz.edu.tr");
 		database.update("INSERT INTO authorities (user_id, role) SELECT id, 'ROLE_OLD' FROM users");
 
-		assertThatThrownBy(this::migrate).isInstanceOf(FlywayException.class).hasMessageContaining("authorities_role_check");
+		assertThatThrownBy(this::migrateFromBeforeTheMigrations).isInstanceOf(FlywayException.class).hasMessageContaining("authorities_role_check");
 		assertThat(addresses()).containsExactly("Ali.Kaya@std.yildiz.edu.tr");
 		assertThat(versions()).containsExactly("1", "2");
 	}
@@ -178,7 +188,12 @@ class SchemaMigrationTests {
 
 	/** As the application does it (application.properties). */
 	private MigrateResult migrate() {
-		return Flyway.configure().dataSource(dataSource).baselineOnMigrate(true).baselineVersion("1").load().migrate();
+		return Flyway.configure().dataSource(dataSource).load().migrate();
+	}
+
+	/** With SPRING_FLYWAY_BASELINE_ON_MIGRATE=true (README, "Veritabanı şeması"). */
+	private MigrateResult migrateFromBeforeTheMigrations() {
+		return Flyway.configure().dataSource(dataSource).baselineOnMigrate(true).load().migrate();
 	}
 
 	private void account(String schoolMail) {

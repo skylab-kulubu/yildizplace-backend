@@ -389,7 +389,7 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 Şema `src/main/resources/db/migration` altındaki Flyway göçleriyle kurulur ve değişir; göçler açılışta, uygulama istek almadan önce koşar. Hibernate şemaya dokunmaz, yalnız varlıklarla uyuştuğunu denetler (`ddl-auto=validate`).
 
 - **Boş veritabanı:** `V1` bütün tabloları kurar, sonrakiler ekler.
-- **Flyway'den önceki veritabanı:** tablolar olduğu gibi kalır, `V1` koşmadan "bu sürümde" diye işaretlenir (`flyway_schema_history`), göç `V2`'den sürer. Şemasının `V1`'le aynı olduğu yayından önce şema dökümüyle (`pg_dump -s`) karşılaştırılır; `ddl-auto=update`'in değiştirmediği bir farkı `V3` kapatır; daha eski bir sürümden geliyorsanız önce son Flyway'siz sürümü bir kez açın.
+- **Flyway'den önceki veritabanı** (`flyway_schema_history` tablosu yok; eski bir yedek de böyledir): uygulama açılmaz ve hiçbir şeyi değiştirmez. Tek kopyayla, bir kez `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` ile açın, sonra değişkeni kaldırın: açık kalırsa boş bir veritabanında aynı anda açılan iki kopyadan biri düşebilir. O açılışta tablolar olduğu gibi kalır, `V1` koşmadan "bu sürümde" diye işaretlenir (`flyway_schema_history`), göç `V2`'den sürer. Şemasının `V1`'le aynı olduğu yayından önce şema dökümüyle (`pg_dump -s`) karşılaştırılır; `ddl-auto=update`'in değiştirmediği bir farkı `V3` kapatır; daha eski bir sürümden geliyorsanız önce son Flyway'siz sürümü bir kez açın.
 - **Uyuşmazlık:** bir tablo ya da sütun eksikse ya da türü başkaysa uygulama açılmaz ve adını loga yazar. Fazla tablo ve sütunlar, tekil kısıtlar ve `NOT NULL` denetlenmez.
 - **`V2`, okul adresi başına tek hesap:** büyük-küçük harfe bakmayan tekil indeks. Aynı adresle birden çok hesap varsa göç durur, hiçbir şey değişmez ve uygulama açılmaz: hangi hesabın kalacağına kişi karar verir, göç hesap silmez ve birleştirmez. Yayından önce sayın (salt okur; `0` olmalı):
 
@@ -510,7 +510,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
 | `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
-| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
+| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
 | `FirstLoginTests` | Aynı kişinin aynı anda iki ilk girişinin tek hesap açtığı |
 | `MaintenanceTests` | Bakım işi |
 | `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |
