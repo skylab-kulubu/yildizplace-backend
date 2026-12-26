@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
@@ -15,10 +16,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,6 +58,36 @@ class SchemaMigrationTests {
 		var second = CompletableFuture.supplyAsync(this::migrate);
 
 		assertThat(first.join().migrationsExecuted + second.join().migrationsExecuted).isEqualTo(3);
+		assertThat(versions()).containsExactly("1", "2", "3");
+	}
+
+	// What two copies starting together meet now and then, here every time: the other one builds the
+	// schema after this one has looked for Flyway's table and before it looks whether the schema is empty.
+	@Test
+	void aCopyThatFindsTheSchemaBuiltWhileItStartsGoesOn() {
+		var other = new AtomicReference<MigrateResult>();
+		var overtaken = new DelegatingDataSource(dataSource) {
+			@Override
+			public Connection getConnection() throws SQLException {
+				var connection = super.getConnection();
+				return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, arguments) -> {
+					boolean asksWhetherEmpty = method.getName().equals("prepareStatement") && ((String) arguments[0]).contains("pg_proc");
+					if (asksWhetherEmpty && other.get() == null) {
+						other.set(migrate());
+					}
+					try {
+						return method.invoke(connection, arguments);
+					} catch (InvocationTargetException failed) {
+						throw failed.getCause();
+					}
+				});
+			}
+		};
+
+		var overtakenResult = asTheApplicationDoes(overtaken).migrate();
+
+		assertThat(other.get().migrationsExecuted).isEqualTo(3);
+		assertThat(overtakenResult.migrationsExecuted).isZero();
 		assertThat(versions()).containsExactly("1", "2", "3");
 	}
 
@@ -186,9 +223,13 @@ class SchemaMigrationTests {
 		database.execute("DROP TABLE flyway_schema_history");
 	}
 
-	/** As the application does it (application.properties). */
 	private MigrateResult migrate() {
-		return Flyway.configure().dataSource(dataSource).load().migrate();
+		return asTheApplicationDoes(dataSource).migrate();
+	}
+
+	/** application.properties leaves Flyway's own settings alone. */
+	private static Flyway asTheApplicationDoes(DataSource database) {
+		return Flyway.configure().dataSource(database).load();
 	}
 
 	/** With SPRING_FLYWAY_BASELINE_ON_MIGRATE=true (README, "Veritabanı şeması"). */
