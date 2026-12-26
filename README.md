@@ -477,7 +477,7 @@ Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authoriz
 mvn test
 ```
 
-CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile bir Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
+CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
 
 | Test | Doğruladığı |
 |---|---|
