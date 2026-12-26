@@ -67,7 +67,9 @@ class FirstLoginTests {
 
 	private void waitUntilALoginWaits() {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-		while (database.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) == 0) {
+		// Only this database: the server has the other contexts' too.
+		while (database.queryForObject("SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid) "
+				+ "WHERE NOT granted AND datname = current_database()", Integer.class) == 0) {
 			assertThat(System.nanoTime()).as("the login should wait for the open transaction").isLessThan(deadline);
 			Thread.onSpinWait();
 		}
