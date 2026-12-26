@@ -530,7 +530,7 @@ Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır
 
 ## Dağıtım
 
-- **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sandbox` ve `:sha-<7>`. Canlıya dokunmaz.
+- **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sha-<7>` hemen, `:sandbox` o commit'in testleri yeşil olunca. Canlıya dokunmaz.
 - **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir). Production kancası çağrılmaz: Dokploy uygulamasının imaj alanı özete (digest) sabittir, production'da hangi imajın koştuğu böyle kesin bilinir ([ADR 0103](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0103-products-are-versioned-with-semver-and-a-release-tags-the-image-built-once-on-main.md)); yeni özeti yayın sihirbazı yazar ve dağıtır; kanca eski özeti yeniden dağıtırdı.
 - **Kesintisiz dağıtım:** imajda `GET /health`'i soran bir `HEALTHCHECK` vardır (10 saniyede bir; açılışta 2 saniyede bir, 120 saniyeye kadar hoşgörü; art arda 6 başarısızlık). Swarm yeni kopyaya ancak sağlıklı olunca trafik verir, eskisini sonra durdurur (`start-first`). Dokploy'daki Health Check alanı boş kalır; doldurulursa imajdakinin yerine geçer.
 - **Kapanış:** `SIGTERM` gelince yeni istek alınmaz, tuval soketleri kapatılır (tarayıcı yeniden bağlanır), süren istekler en çok 20 saniyede biter. Dokploy'da servisin Stop Grace Period'u 30 saniye olmalı; alan nanosaniyedir: `30000000000` yazılır (`30` yazılırsa eski kopya beklenmeden öldürülür). Varsayılan 10 saniyede kalırsa daha uzun süren istek yarıda kesilir.
