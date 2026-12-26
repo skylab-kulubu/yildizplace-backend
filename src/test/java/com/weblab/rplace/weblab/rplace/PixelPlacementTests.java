@@ -128,7 +128,9 @@ class PixelPlacementTests {
 						.andReturn().getResponse().getContentAsString().contains("\"success\":true")));
 			}
 			Instant giveUp = Instant.now().plusSeconds(20);
-			while (database.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) < 2) {
+			// Only this database: the server has the other contexts' too.
+			while (database.queryForObject("SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid) "
+					+ "WHERE NOT granted AND datname = current_database()", Integer.class) < 2) {
 				assertThat(Instant.now()).as("both requests wait for the row").isBefore(giveUp);
 				Thread.sleep(50);
 			}
