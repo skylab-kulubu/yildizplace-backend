@@ -520,7 +520,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 
 ## CI
 
-Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır. Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda üç iş koşar.
+Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır. Yol süzgeci yoktur; her PR'da ve `main`/`production` push'unda üç iş koşar. Bir dal için elle de başlatılır: `gh workflow run checks.yml --ref <dal>`. `production`'a doğrudan giden acil düzeltmede push denetimi başlatmadıysa `ghcr.yml` elle başlatılan koşunun yeşil `gate`'ini de kabul eder.
 
 - **`test`:** JDK 21 (Temurin) ile `mvn -B verify` (Testcontainers, runner'ın Docker'ında). Ayrıca `examples/docker-compose.yml`'nin sözdizimi `docker compose config -q` ile denetlenir.
 - **`image`:** imaj derlenir (`linux/amd64`), bir Postgres 17 servis konteynerine karşı açılır ve `GET /health` isteğinin `200` döndüğü yoklanır (oturum gerektirmez, veritabanını yoklar); imajın `HEALTHCHECK`'inin `healthy` dediği ve açık bir tuval bağlantısı varken `SIGTERM`'de düzgün kapandığı denetlenir. İmaj buradan GHCR'ye gönderilmez.
