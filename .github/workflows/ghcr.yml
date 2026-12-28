@@ -3,8 +3,8 @@ name: GHCR
 # The image is built once, by e-skylab's shared workflow (ADR 0103), pinned to a full commit SHA and
 # its release (# vX.Y.Z; Dependabot moves both).
 # main: built for linux/amd64 and linux/arm64 on their own runners, pushed as one OCI index with an
-#   SBOM and provenance: sandbox, sha-<7> (Place has no sandbox environment; the tag only follows
-#   main). main no longer pushes latest: latest moves only with a release (surum.yml).
+#   SBOM and provenance: sha-<7> at once; sandbox once this commit's checks.yml is green (its gate
+#   job; Place has no sandbox environment, the tag only follows main). main no longer pushes latest: latest moves only with a release (surum.yml).
 # production: when a push to main has tested this tree green (checks.yml's gate job) and that
 #   commit's sha-<7> image exists, it is promoted as is (same digest) to production and sha-<7>: no
 #   rebuild. Otherwise (a hotfix straight on production) the tree is built. The production Dokploy
@@ -45,7 +45,7 @@ jobs:
       # promote verifies it before moving the tag (ADR 0105; e-skylab v3.0.0).
       id-token: write
       attestations: write
-    uses: skylab-kulubu/e-skylab/.github/workflows/ghcr-yayin.yml@c0dfba0da77b298373c419c6c9c5cafcbf79394f # v3.2.0
+    uses: skylab-kulubu/e-skylab/.github/workflows/ghcr-yayin.yml@448aa8168a989b5b0e66f06b089c882abac9d70a # v4.0.0
     with:
       imaj: ghcr.io/skylab-kulubu/yildizplace-backend
       kaynak_bulma: gate-kosusu

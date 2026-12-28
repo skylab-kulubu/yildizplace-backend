@@ -389,7 +389,7 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 Şema `src/main/resources/db/migration` altındaki Flyway göçleriyle kurulur ve değişir; göçler açılışta, uygulama istek almadan önce koşar. Hibernate şemaya dokunmaz, yalnız varlıklarla uyuştuğunu denetler (`ddl-auto=validate`).
 
 - **Boş veritabanı:** `V1` bütün tabloları kurar, sonrakiler ekler.
-- **Flyway'den önceki veritabanı:** tablolar olduğu gibi kalır, `V1` koşmadan "bu sürümde" diye işaretlenir (`flyway_schema_history`), göç `V2`'den sürer. Şemasının `V1`'le aynı olduğu yayından önce şema dökümüyle (`pg_dump -s`) karşılaştırılır; `ddl-auto=update`'in değiştirmediği bir farkı `V3` kapatır; daha eski bir sürümden geliyorsanız önce son Flyway'siz sürümü bir kez açın.
+- **Flyway'den önceki veritabanı** (`flyway_schema_history` tablosu yok; eski bir yedek de böyledir): uygulama açılmaz ve hiçbir şeyi değiştirmez. Tek kopyayla, bir kez `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` ile açın, sonra değişkeni kaldırın: açık kalırsa boş bir veritabanında aynı anda açılan iki kopyadan biri düşebilir. O açılışta tablolar olduğu gibi kalır, `V1` koşmadan "bu sürümde" diye işaretlenir (`flyway_schema_history`), göç `V2`'den sürer. Şemasının `V1`'le aynı olduğu yayından önce şema dökümüyle (`pg_dump -s`) karşılaştırılır; `ddl-auto=update`'in değiştirmediği bir farkı `V3` kapatır; daha eski bir sürümden geliyorsanız önce son Flyway'siz sürümü bir kez açın.
 - **Uyuşmazlık:** bir tablo ya da sütun eksikse ya da türü başkaysa uygulama açılmaz ve adını loga yazar. Fazla tablo ve sütunlar, tekil kısıtlar ve `NOT NULL` denetlenmez.
 - **`V2`, okul adresi başına tek hesap:** büyük-küçük harfe bakmayan tekil indeks. Aynı adresle birden çok hesap varsa göç durur, hiçbir şey değişmez ve uygulama açılmaz: hangi hesabın kalacağına kişi karar verir, göç hesap silmez ve birleştirmez. Yayından önce sayın (salt okur; `0` olmalı):
 
@@ -477,7 +477,7 @@ Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authoriz
 mvn test
 ```
 
-CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile bir Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
+CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
 
 | Test | Doğruladığı |
 |---|---|
@@ -510,7 +510,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
 | `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
-| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
+| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
 | `FirstLoginTests` | Aynı kişinin aynı anda iki ilk girişinin tek hesap açtığı |
 | `MaintenanceTests` | Bakım işi |
 | `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |
@@ -530,7 +530,7 @@ Denetimler [`.github/workflows/checks.yml`](.github/workflows/checks.yml)'dadır
 
 ## Dağıtım
 
-- **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sandbox` ve `:sha-<7>`. Canlıya dokunmaz.
+- **`main`'e push:** imaj iki platform için bir kez derlenir (SBOM ve provenance, Trivy taraması): `:sha-<7>` hemen, `:sandbox` o commit'in testleri yeşil olunca. Canlıya dokunmaz.
 - **`production`'a push:** `main`'de aynı ağacı yeşil test etmiş imaj yeniden derlenmeden `:production` ve `:sha-<7>` olur (ağaç `main`'de var ama test edilmiş imaj yoksa iş durur, derlemez; yalnız `main`'in hiç görmediği ağaç derlenir). Production kancası çağrılmaz: Dokploy uygulamasının imaj alanı özete (digest) sabittir, production'da hangi imajın koştuğu böyle kesin bilinir ([ADR 0103](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0103-products-are-versioned-with-semver-and-a-release-tags-the-image-built-once-on-main.md)); yeni özeti yayın sihirbazı yazar ve dağıtır; kanca eski özeti yeniden dağıtırdı.
 - **Kesintisiz dağıtım:** imajda `GET /health`'i soran bir `HEALTHCHECK` vardır (10 saniyede bir; açılışta 2 saniyede bir, 120 saniyeye kadar hoşgörü; art arda 6 başarısızlık). Swarm yeni kopyaya ancak sağlıklı olunca trafik verir, eskisini sonra durdurur (`start-first`). Dokploy'daki Health Check alanı boş kalır; doldurulursa imajdakinin yerine geçer.
 - **Kapanış:** `SIGTERM` gelince yeni istek alınmaz, tuval soketleri kapatılır (tarayıcı yeniden bağlanır), süren istekler en çok 20 saniyede biter. Dokploy'da servisin Stop Grace Period'u 30 saniye olmalı; alan nanosaniyedir: `30000000000` yazılır (`30` yazılırsa eski kopya beklenmeden öldürülür). Varsayılan 10 saniyede kalırsa daha uzun süren istek yarıda kesilir.
