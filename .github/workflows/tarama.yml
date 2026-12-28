@@ -15,6 +15,6 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: skylab-kulubu/e-skylab/.github/workflows/imaj-tarama.yml@1222fa37b32a430a24e6ea594f1c2f85e4dcb6c8 # v3.2.1
+    uses: skylab-kulubu/e-skylab/.github/workflows/imaj-tarama.yml@195ce6a56cdcb92b8826efe96d64ba8650f87e08 # v6.0.0
     with:
       imaj: ghcr.io/skylab-kulubu/yildizplace-backend
