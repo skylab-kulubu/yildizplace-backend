@@ -53,7 +53,7 @@ class SlowServicesTests {
 
 	@Test
 	void aSilentMailServerFailsTheMail() {
-		var result = assertTimeoutPreemptively(MAIL_LIMIT, () -> email.sendMail("yavas.posta@std.yildiz.edu.tr", "konu", "gövde"));
+		var result = assertTimeoutPreemptively(MAIL_LIMIT, () -> email.sendLoginLink("yavas.posta@std.yildiz.edu.tr", "https://place.test/play?token=t"));
 
 		assertThat(result.isSuccess()).isFalse();
 		assertThat(result.getCode()).isEqualTo("mail_not_sent");

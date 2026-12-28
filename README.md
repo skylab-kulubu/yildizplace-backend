@@ -119,7 +119,7 @@ YıldızPlace'e buradan erişebilirsiniz: [place.yildizskylab.com](https://place
 
 ## Platformdaki yeri
 
-YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan yalnız kimlik için Keycloak'ı (realm `e-skylab`) kullanır; core, SkyNotify ya da RabbitMQ ile konuşmaz.
+YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan kimlik için Keycloak'ı (realm `e-skylab`), `PLACE_MAIL_SENDER=skynotify` ise giriş maili için SkyNotify'ı kullanır; core ya da RabbitMQ ile konuşmaz.
 
 | Ad | Ne |
 |---|---|
@@ -134,6 +134,7 @@ flowchart LR
   API -->|OIDC code + PKCE| KC[e.yildizskylab.com<br/>Keycloak, realm e-skylab]
   API --> PG[(PostgreSQL 17)]
   API -->|SMTP| MAIL[Mail sunucusu]
+  API -.->|PLACE_MAIL_SENDER=skynotify| SN[SkyNotify]
   API -->|siteverify| TS[Cloudflare Turnstile]
 ```
 
@@ -172,7 +173,7 @@ src/main/java/com/weblab/rplace/weblab/rplace/
     ├── configs/            # Güvenlik, CORS, giriş modu, bakım zamanlaması, saat
     ├── security/           # Oturum filtresi, çerezler, istemci adresi, e-skylab (OIDC) istemcisi
     ├── retention/          # Günlük imha işi (ADR-0062)
-    └── utilities/          # Mail (SMTP), Turnstile, Result tipleri
+    └── utilities/          # Mail (SMTP ya da SkyNotify), Turnstile, Result tipleri
 src/main/resources/
 ├── application.properties      # Sır olmayan varsayılanlar
 └── application-dev.properties  # dev profili: localhost:3000 CORS
@@ -260,9 +261,13 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `SPRING_DATASOURCE_URL` | evet | | `jdbc:postgresql://<sunucu>:5432/<veritabanı>` |
 | `SPRING_DATASOURCE_USERNAME` | evet | | Veritabanı rolü |
 | `SPRING_DATASOURCE_PASSWORD` | evet (sır) | | Veritabanı parolası |
-| `SPRING_MAIL_HOST` | evet | | SMTP sunucusu. Mailler yalnız SMTP ile gider |
-| `SPRING_MAIL_USERNAME` | evet | | SMTP kullanıcısı; giriş mailleri bu adresten gönderilir |
-| `SPRING_MAIL_PASSWORD` | evet (sır) | | SMTP parolası |
+| `PLACE_MAIL_SENDER` | hayır | `smtp` | Giriş mailini kim gönderir: `smtp` ya da `skynotify` ([Giriş mailini gönderen](#giriş-mailini-gönderen)). Başka bir değerde uygulama açılmaz |
+| `SKYNOTIFY_URL` | `skynotify` ise | | SkyNotify'ın adresi, `/v1` olmadan (`https://api.yildizskylab.com/api/skynotify`) |
+| `KEYCLOAK_SERVICE_CLIENT_ID` | hayır | `place-service` | Place'in SkyNotify'ı çağırdığı servis hesabının Keycloak istemcisi; giriş istemcisi `place` değildir |
+| `KEYCLOAK_SERVICE_CLIENT_SECRET` | `skynotify` ise (sır) | | O istemcinin sırrı. Dokploy'da yalnız OpenBao referansı |
+| `SPRING_MAIL_HOST` | `smtp` ise | | SMTP sunucusu |
+| `SPRING_MAIL_USERNAME` | `smtp` ise | | SMTP kullanıcısı; giriş mailleri bu adresten gönderilir |
+| `SPRING_MAIL_PASSWORD` | `smtp` ise (sır) | | SMTP parolası |
 | `SPRING_MAIL_PORT` | hayır | `587` | SMTP portu |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` | hayır | `true` | SMTP kimlik doğrulaması |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | hayır | `true` | STARTTLS. 465 portunda doğrudan TLS için `SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE=true` |
@@ -317,6 +322,19 @@ Bir soruya verilen "yok" cevabı hata değildir, `200` ve `success:false` ile ge
 
 Servise varmadan reddedilen ve beklenmedik hatayla biten isteklerin cevabı RFC 9457 (`application/problem+json`) biçimindedir ve aynı `success`, `message`, `code` alanlarını da taşır (`ApiErrors`): `request_malformed`, `param_missing` ve `param_invalid` (`param` alanın adıdır), `not_found`, `method_not_allowed`, `request_invalid`, `internal_error` (`500`; neden yalnız logdadır).
 
+### Giriş mailini gönderen
+
+`PLACE_MAIL_SENDER` giriş bağlantısını kimin gönderdiğini seçer. Giriş modundan (`PLACE_LOGIN_MODE`) ayrıdır.
+
+- **`smtp` (varsayılan):** Place maili kendisi, SMTP kullanıcısı ve parolasıyla gönderir (`SPRING_MAIL_*`).
+- **`skynotify`:** mail, platformun mail servisi SkyNotify'dan çıkar; Place'te mail parolası durmaz ve `SPRING_MAIL_*` gerekmez. Place, servis hesabının (`KEYCLOAK_SERVICE_CLIENT_ID`) kısa ömürlü token'ıyla `POST /v1/mail_tasks/single` ucunu çağırır. Metin SkyNotify'ın `account.place-login-link` şablonundadır; Place yalnız adresi ve bağlantıyı (`loginLink`) verir. Mail izlenmez; SkyNotify adresi ve bağlantıyı gönderince siler (`erase_after_send`).
+
+`skynotify` için önce hazır olması gerekenler: Keycloak'ta `place-service` istemcisinin (yalnız servis hesabı) `skynotify:access` ve `skynotify:mails:send` rolleri, SkyNotify'da sistem şablonu `account.place-login-link`. Ayar eksikse uygulama eksik değişkeni söyleyerek açılmaz; kendiliğinden SMTP'ye dönmez.
+
+- SkyNotify yanıt vermezse ya da `5xx` dönerse aynı istek bir kez daha, aynı `Idempotency-Key` ile gönderilir; ilk istek alınmışsa ikinci mail çıkmaz. Token reddedilirse (`401`) yenisi alınıp bir kez daha denenir. Başka bir ret (`403`: rol yok, `404`: şablon yok) yeniden denenmez.
+- İkinci deneme de olmazsa kişi SMTP'deki yanıtın aynısını alır: `503`, `mail_not_sent`. Bağlantı kaydı yazılmaz, saatlik sınıra sayılmaz. Kişi yeniden isterse yeni bir bağlantı, yeni bir mail olur.
+- Başarı, SkyNotify'ın maili kuyruğuna aldığı demektir; mail kısa süre sonra gider. Sonradan geri dönen mailden Place'in haberi olmaz.
+
 ### Giriş
 
 Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir ([ADR 0060](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0060-place-login-mode-is-configurable-and-roles-come-from-keycloak.md)): `mail` (varsayılan; okul mailine gelen bağlantı), `eskylab` ya da `both`. Değiştirmek için değişkeni değiştirip uygulamayı yeniden başlatmak yeter. e-skylab ile giriş her modda açıktır: admin ve moderatörler her modda onunla girer.
@@ -331,7 +349,7 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir ([ADR 0060](https://github.com/s
   | `invalid_school_mail` | `register`, `login` (`400`) | Adres okul adresi değil (`@std.yildiz.edu.tr`) ya da boş |
   | `banned` | `register`, `login`, oturumlu her uç (`403`) | Kişi ya da istek adresi yasaklı |
   | `rate_limited` | `register` (`429`) | Son bir saatte bu adrese 5, bu ağdan 100 bağlantı gitti |
-  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP); biraz sonra yeniden denenebilir. Bağlantı kaydı yazılmaz, saatlik sınıra sayılmaz |
+  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP ya da SkyNotify); biraz sonra yeniden denenebilir. Bağlantı kaydı yazılmaz, saatlik sınıra sayılmaz |
   | `mail_login_closed` | `register`, `login` (`403`) | `eskylab` modu: e-skylab ile girilmeli |
   | `login_link_invalid` | `login` (`400`) | Bağlantı bilinmiyor, süresi dolmuş ya da (tek kullanımlık kipte) kullanılmış: yeni bağlantı istenmeli |
   | `session_ended` | oturumlu her uç (`401`) | Yetkili oturumun süresi doldu; yeniden giriş (sessiz e-skylab girişi yeter) |
@@ -371,7 +389,7 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 
 - Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
 - Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
-- `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
+- `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye (ya da SkyNotify'a) ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları (`MailSendException < MailConnectException < …`) ya da SkyNotify'ın durum kodu yazılır, adres yazılmaz.
 - `http_server_requests_seconds{method,uri,status,outcome,exception}`: API isteklerinin süresi, platformun histogram kovalarıyla (`_bucket`, 5 ms … 10 s); gecikme yüzdelikleri ve altın sinyaller (istek sayısı, hata oranı, gecikme) bundan hesaplanır. `uri` yol şablonudur (`/api/pixelLogs/{id}` gibi), ham yol değil; eşleşmeyen istekte `UNKNOWN`, `NOT_FOUND` ya da `REDIRECTION` olur (sözleşmedeki `unmatched` yerine). Boot bir de `exception` etiketi ekler (istisna sınıfının adı, yoksa `none`). `GET /health` sayılmaz. Ad ve etiketler Spring Boot'unkidir; sözleşmedeki `http_server_request_duration_seconds{method,route,status_code}` adına izleme tarafında dönüştürülür.
 
 #### Loglar ve izler
@@ -381,8 +399,8 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 - **Loglar** stdout'a, satır başına bir JSON nesnesi (Spring Boot'un yapılandırılmış logu, platformun alanlarıyla: `PlaceLogFormat`); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
 - **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. Async istekler (SockJS'in HTTP aktarımları) satırını istek bitince yazar. `GET /health` ve yönetim portu erişim satırı yazmaz.
 - Loglara sır, token, parola, ham IP, e-posta adresi ve sorgu dizesi yazılmaz.
-- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine eklenir (Cloudflare'e gitmez).
-- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`); loglar OTLP ile gönderilmez, stdout'tan okunur. Spring Security'nin kendi gözlemleri kapalıdır: her istek tek bir sunucu span'i üretir. `OTEL_PROPAGATORS` verilmez; verilirse (ör. `tracecontext,baggage`) baggage açılır ve istemcinin `baggage` başlığı Keycloak'a ve Cloudflare'e iletilir.
+- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine ve SkyNotify isteğine eklenir (Cloudflare'e gitmez).
+- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği, SkyNotify) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`); loglar OTLP ile gönderilmez, stdout'tan okunur. Spring Security'nin kendi gözlemleri kapalıdır: her istek tek bir sunucu span'i üretir. `OTEL_PROPAGATORS` verilmez; verilirse (ör. `tracecontext,baggage`) baggage açılır ve istemcinin `baggage` başlığı Keycloak'a ve Cloudflare'e iletilir.
 
 #### Veritabanı şeması
 
@@ -477,7 +495,7 @@ Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authoriz
 mvn test
 ```
 
-CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
+CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail, SkyNotify yerine `FakeSkyNotify` kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
 
 | Test | Doğruladığı |
 |---|---|
@@ -494,6 +512,8 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `AnswersTests`, `ApiErrorsTests` | Ret kodlarının HTTP durumu; servise varmadan reddedilen ya da beklenmedik hatayla biten isteklerin cevabı |
 | `LoginRefusalCodeTests` | Mail girişinin her reddindeki `code` ve durum (okul dışı adres, saatlik sınır, bilinmeyen bağlantı) |
 | `MailNotSentTests` | SMTP'ye ulaşılamayınca `mail_not_sent`, adressiz `ERROR` logu, `place_mail_send_total{result="failed"}` ve sayılmayan bağlantı |
+| `SkyNotifyMailTests` | SkyNotify ile gönderim: istek, jetonun yenilenmesi, yanıt kaybolunca aynı anahtarla tek yeniden deneme, ulaşılamayınca `mail_not_sent`, saatlik sınır, adressiz ve bağlantısız log, üç giriş modu |
+| `MailSenderSettingsTests` | `PLACE_MAIL_SENDER` yokken SMTP; bilinmeyen değerde ve eksik SkyNotify ayarında uygulamanın açılmadığı |
 | `FinalPixelTests` | Final resmin yüklenmesi (yerine geçme, bozuk hücrede hiçbir şeyin değişmemesi), özet, piksel konunca final rengi |
 | `OpenApiTests` | `/v3/api-docs`'un herkese açık olduğu; Swagger arayüzünün olmadığı |
 | `MetricsPortTests` | Metriklerin yalnız yönetim portunda olduğu; actuator'ın başka ucunun kapalı olduğu |
