@@ -17,11 +17,11 @@
 		<!-- Same Java release as the build and runtime images (21, long-term support) -->
 		<java.version>21</java.version>
 		<!-- Since 2.1.9 GreenMail offers STARTTLS with a self-signed certificate; the test profile trusts the GreenMail host (application-test.properties) -->
-		<greenmail.version>2.1.17</greenmail.version>
+		<greenmail.version>2.1.18</greenmail.version>
 		<!-- The OpenID Connect SDK Spring Security's OAuth2 client is built on; used here directly for the e-skylab login -->
 		<oauth2-oidc-sdk.version>11.39.1</oauth2-oidc-sdk.version>
 		<!-- springdoc 3.2 is the line for Spring Boot 4.2 -->
-		<springdoc.version>3.2.1</springdoc.version>
+		<springdoc.version>3.3.0</springdoc.version>
 	</properties>
 	<dependencies>
 		<dependency>
