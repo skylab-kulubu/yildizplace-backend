@@ -18,10 +18,8 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -68,6 +66,18 @@ public class SkyNotifyManager implements EmailService {
 
     private volatile CachedToken token;
 
+    // SkyNotify did not take the mail. Its answer is left out: Spring's own exception quotes the
+    // body, and the call's observation puts the exception into the trace.
+    private static final class NotTaken extends RuntimeException {
+
+        private final int status;
+
+        private NotTaken(int status) {
+            super("status=" + status);
+            this.status = status;
+        }
+    }
+
     public SkyNotifyManager(@Value("${skynotify.url}") String url,
                             @Value("${keycloak.service-client-id}") String clientId,
                             @Value("${keycloak.service-client-secret}") String clientSecret,
@@ -112,9 +122,11 @@ public class SkyNotifyManager implements EmailService {
             try {
                 answer = post(mail, idempotencyKey);
             } catch (RestClientException e) {
-                if (e instanceof HttpClientErrorException.Unauthorized) {
+                answer = post(mail, idempotencyKey);
+            } catch (NotTaken e) {
+                if (e.status == 401) {
                     token = null;
-                } else if (e instanceof HttpClientErrorException) {
+                } else if (e.status < 500) {
                     throw e;
                 }
                 answer = post(mail, idempotencyKey);
@@ -146,6 +158,9 @@ public class SkyNotifyManager implements EmailService {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(mail)
                 .retrieve()
+                .onStatus(status -> !status.is2xxSuccessful(), (request, answer) -> {
+                    throw new NotTaken(answer.getStatusCode().value());
+                })
                 .body(Map.class);
     }
 
@@ -160,13 +175,12 @@ public class SkyNotifyManager implements EmailService {
         return known.value();
     }
 
-    // Keycloak's failures say what went wrong (EskylabLoginException). Of SkyNotify's only the class
-    // and the status: the exception's message can quote the answer.
+    // Keycloak's failures say what went wrong (EskylabLoginException). Of SkyNotify's only the status,
+    // or the class when there was no answer.
     private static String reason(Exception e) {
         if (e instanceof EskylabLoginException) {
             return "Keycloak: " + e.getMessage();
         }
-        return "SkyNotify: " + e.getClass().getSimpleName()
-                + (e instanceof RestClientResponseException answer ? " status=" + answer.getStatusCode().value() : "");
+        return "SkyNotify: " + (e instanceof NotTaken ? e.getMessage() : e.getClass().getSimpleName());
     }
 }

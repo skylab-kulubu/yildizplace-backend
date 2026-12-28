@@ -238,15 +238,13 @@ public class EskylabClient {
 
     private Discovered discover() throws EskylabLoginException {
         Discovered known = discovered;
-        if (known != null) {
-            return known;
+        if (known == null) {
+            // Without a lock: requests that come before it is known each read it, which is harmless.
+            // Behind a lock they would wait out a silent Keycloak's time limit one after the other.
+            known = fetchDiscovery();
+            discovered = known;
         }
-        synchronized (this) {
-            if (discovered == null) {
-                discovered = fetchDiscovery();
-            }
-            return discovered;
-        }
+        return known;
     }
 
     private Discovered fetchDiscovery() throws EskylabLoginException {

@@ -502,7 +502,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği; bağlantının `PLACE_FRONTEND_URL`'e gittiği |
 | `FrontendTests` | Maildeki bağlantının adresi (ayarlı, sondaki `/`, boşsa production) |
 | `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; havuz doluyken de `200`; veritabanı yoksa, bağlantı geçersizse ya da iki saniyede yanıt gelmezse `503`; aynı anda gelen 50 istek tek yoklamanın yanıtını alır |
-| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği sınırsız bekletmez (SMTP yanıtı 15, Turnstile 5 saniye) |
+| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği sınırsız bekletmez (SMTP yanıtı 15, Turnstile 5 saniye); yanıt vermeyen Keycloak mail isteklerini sıraya dizmez |
 | `ConnectionsWhileWaitingTests` | SMTP ya da Turnstile beklenirken veritabanı bağlantısı tutulmaz; bekleme sırasında biten oturum geri gelmez |
 | `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
 | `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |

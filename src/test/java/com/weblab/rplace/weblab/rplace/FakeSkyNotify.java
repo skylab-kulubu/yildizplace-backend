@@ -27,6 +27,9 @@ final class FakeSkyNotify implements AutoCloseable {
 	/** The connection ends without an answer: the caller cannot know whether the mail was taken. */
 	static final int NO_ANSWER = 0;
 
+	/** The connection stays open and nothing comes back. */
+	static final int SILENCE = -1;
+
 	/** A mail request that reached SkyNotify. */
 	record MailRequest(String authorization, String idempotencyKey, String requestId, String body) {
 	}
@@ -59,7 +62,7 @@ final class FakeSkyNotify implements AutoCloseable {
 		registry.add("keycloak.issuer", this::issuer);
 	}
 
-	/** The status codes of the next answers (or NO_ANSWER), in order. */
+	/** The status codes of the next answers (or NO_ANSWER, SILENCE), in order. A 201 asked for here does not say erase_after_send. */
 	void answerNext(Integer... statuses) {
 		nextAnswers.addAll(List.of(statuses));
 	}
@@ -125,7 +128,7 @@ final class FakeSkyNotify implements AutoCloseable {
 			answer(exchange, 201, "{\"id\":\"5b0c6f0e-7a35-4d2c-9d5c-0f1a2b3c4d5e\",\"tracking\":false,\"erase_after_send\":true}");
 		} else if (status == NO_ANSWER) {
 			exchange.close();
-		} else {
+		} else if (status != SILENCE) {
 			// SkyNotify's problem body may name the recipient: it must not reach Place's log.
 			answer(exchange, status, "{\"code\":\"server.error\",\"message\":" + body + "}");
 		}

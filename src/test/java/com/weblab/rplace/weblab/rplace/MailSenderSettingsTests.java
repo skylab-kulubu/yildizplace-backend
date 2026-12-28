@@ -2,11 +2,13 @@ package com.weblab.rplace.weblab.rplace;
 
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.javaMailSender.JavaMailSenderManager;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.skyNotify.SkyNotifyManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,21 @@ class MailSenderSettingsTests {
 				"--place.mail.sender=skynotify", "--skynotify.url=https://notify.test/api/skynotify");
 		assertStartFails("PLACE_MAIL_SENDER=skynotify needs SKYNOTIFY_URL (an http or https address)",
 				"--place.mail.sender=skynotify", "--skynotify.url=notify.test", "--keycloak.service-client-secret=a-secret");
+	}
+
+	// Without the test profile, which sets spring.mail.*.
+	@Test
+	void skyNotifyNeedsNoMailServerSettings() {
+		var application = new SpringApplicationBuilder(WeblabRplaceApplication.class, PostgresTestcontainer.class);
+
+		try (var context = application.run("--place.mail.sender=skynotify",
+				"--skynotify.url=https://notify.test/api/skynotify", "--keycloak.service-client-secret=a-secret",
+				"--domain=localhost", "--turnstile.secret-key=test-turnstile-secret",
+				"--place.maintenance.enabled=false", "--retention.sweep.mode=off",
+				"--server.port=0", "--management.server.port=0")) {
+			assertThat(context.getBean(EmailService.class)).isInstanceOf(SkyNotifyManager.class);
+			assertThat(context.getBeanNamesForType(JavaMailSender.class)).isEmpty();
+		}
 	}
 
 	private static void assertStartFails(String reason, String... settings) {

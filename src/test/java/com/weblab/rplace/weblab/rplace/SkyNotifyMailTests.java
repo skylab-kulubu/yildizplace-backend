@@ -1,6 +1,8 @@
 package com.weblab.rplace.weblab.rplace;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -8,9 +10,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,7 +27,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,11 +43,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * PLACE_MAIL_SENDER=skynotify: the login link goes out through SkyNotify with a service account's
  * token. The person sees the same answers as with SMTP, SkyNotify is never asked to queue one
- * link's mail twice, and the log carries no address, link or token.
+ * link's mail twice, and neither the log nor a trace carries an address, a link or a token.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({PostgresTestcontainer.class, TestClock.Config.class})
+@Import({PostgresTestcontainer.class, TestClock.Config.class, SkyNotifyMailTests.ObservedErrors.class})
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class SkyNotifyMailTests {
@@ -72,9 +80,35 @@ class SkyNotifyMailTests {
 	@Autowired
 	private TestClock clock;
 
+	/** The errors of observed calls, as a trace would keep them: with their messages and causes. */
+	private static final List<String> observedErrors = new CopyOnWriteArrayList<>();
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class ObservedErrors {
+
+		@Bean
+		ObservationHandler<Observation.Context> errorRecorder() {
+			return new ObservationHandler<>() {
+
+				@Override
+				public void onError(Observation.Context context) {
+					var trace = new StringWriter();
+					context.getError().printStackTrace(new PrintWriter(trace, true));
+					observedErrors.add(trace.toString());
+				}
+
+				@Override
+				public boolean supportsContext(Observation.Context context) {
+					return true;
+				}
+			};
+		}
+	}
+
 	@BeforeEach
 	void nothingAskedYet() {
 		skyNotify.reset();
+		observedErrors.clear();
 	}
 
 	@Test
@@ -119,7 +153,10 @@ class SkyNotifyMailTests {
 		assertThat(mails("failed") - failedBefore).isEqualTo(1.0);
 		assertThat(links(address)).isZero();
 		assertThat(log.getOut()).contains("\"level\":\"error\"").contains("could not be sent").contains("SkyNotify").contains("status=503");
-		assertLogSaysNothingOf(log, address, linkToken(JSON.readTree(skyNotify.mails().get(0).body())));
+		String linkToken = linkToken(JSON.readTree(skyNotify.mails().get(0).body()));
+		assertLogSaysNothingOf(log, address, linkToken);
+		assertThat(observedErrors).isNotEmpty()
+				.allSatisfy(error -> assertThat(error).doesNotContain(address).doesNotContain(linkToken));
 	}
 
 	@Test
@@ -137,10 +174,34 @@ class SkyNotifyMailTests {
 				.andExpect(jsonPath("$.success").value(true));
 	}
 
-	// A missing template or role: the same request would be refused again.
+	@Test
+	void aSilentSkyNotifyFailsTheMailInTime() throws Exception {
+		skyNotify.answerNext(FakeSkyNotify.SILENCE, FakeSkyNotify.SILENCE);
+		long start = System.nanoTime();
+
+		askForALink("sessiz.servis@std.yildiz.edu.tr")
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("mail_not_sent"));
+
+		// Two tries of 5 seconds each (spring.http.clients.read-timeout).
+		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(14));
+		assertThat(skyNotify.mails()).hasSize(2);
+	}
+
+	@Test
+	void aMailSkyNotifyMayKeepIsSentAndWarnedAbout(CapturedOutput log) throws Exception {
+		skyNotify.answerNext(201);
+
+		askForALink("silinmez@std.yildiz.edu.tr").andExpect(status().isOk());
+
+		assertThat(skyNotify.mails()).hasSize(1);
+		assertThat(log.getOut()).contains("\"level\":\"warn\"").contains("without saying it will erase it");
+	}
+
+	// A missing template or role, or too many requests: the same request would be refused again.
 	@Test
 	void aRefusalIsNotTriedAgain() throws Exception {
-		for (int refusal : new int[]{403, 404, 422}) {
+		for (int refusal : new int[]{403, 404, 422, 429}) {
 			skyNotify.reset();
 			skyNotify.answerNext(refusal);
 
@@ -190,6 +251,17 @@ class SkyNotifyMailTests {
 		assertThat(skyNotify.mails()).hasSize(2);
 		assertThat(skyNotify.mails().get(1).authorization()).isNotEqualTo(skyNotify.mails().get(0).authorization());
 		assertThat(skyNotify.mails().get(1).idempotencyKey()).isEqualTo(skyNotify.mails().get(0).idempotencyKey());
+	}
+
+	@Test
+	void aTokenRefusedTwiceIsNotTriedAgain() throws Exception {
+		skyNotify.answerNext(401, 401);
+
+		askForALink("jeton.hep.red@std.yildiz.edu.tr")
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("mail_not_sent"));
+
+		assertThat(skyNotify.mails()).hasSize(2);
 	}
 
 	@Test
