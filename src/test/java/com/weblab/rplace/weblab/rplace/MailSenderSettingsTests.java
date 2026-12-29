@@ -54,6 +54,7 @@ class MailSenderSettingsTests {
 		try (var context = application.run("--place.mail.sender=skynotify",
 				"--skynotify.url=https://notify.test/api/skynotify", "--keycloak.service-client-secret=a-secret",
 				"--domain=localhost", "--turnstile.secret-key=test-turnstile-secret",
+				"--place.trusted-proxy-ranges=172.16.0.0/12",
 				"--place.maintenance.enabled=false", "--retention.sweep.mode=off",
 				"--server.port=0", "--management.server.port=0")) {
 			assertThat(context.getBean(EmailService.class)).isInstanceOf(SkyNotifyManager.class);
