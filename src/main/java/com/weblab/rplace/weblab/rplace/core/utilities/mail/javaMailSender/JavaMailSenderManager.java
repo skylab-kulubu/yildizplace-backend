@@ -14,21 +14,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.stereotype.Service;
 
 import java.util.StringJoiner;
 
 /**
- * Sends mail over SMTP. Every attempt is counted in place_mail_send_total{result="sent"|"failed"}
- * (the management port's /actuator/prometheus); a failure is also logged at ERROR with the
- * exception classes only, since SMTP errors quote the recipient's address.
+ * Sends mail over SMTP (PLACE_MAIL_SENDER=smtp, the default). Every attempt is counted in
+ * place_mail_send_total{result="sent"|"failed"} (the management port's /actuator/prometheus);
+ * a failure is also logged at ERROR with the exception classes only, since SMTP errors quote
+ * the recipient's address.
  */
-@Service
 public class JavaMailSenderManager implements EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(JavaMailSenderManager.class);
 
-    static final String SEND_METRIC = "place.mail.send";
+    public static final String SEND_METRIC = "place.mail.send";
 
     private final JavaMailSender javaMailSender;
 
@@ -48,7 +47,19 @@ public class JavaMailSenderManager implements EmailService {
     }
 
     @Override
-    public Result sendMail(String to, String subject, String body) {
+    public Result sendLoginLink(String to, String link) {
+        String body= "<body style=\"margin:10px;padding:0 20px;font-family:Arial,sans-serif;background-color:#f8f8f8\">\n" +
+                "<div style=\"padding:0 20px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75);background-color:#fff\">\n" +
+                "<h1>SKY LAB YıldızPlace Katılım Bağlantısı</h1>\n" +
+                "<p>Aşağıdaki butona tıklayarak etkinliğimize katılabilir ve topluluğumuzun renkli dünyasına adım atabilirsiniz. Her birinizin katkısı bizim için önemli!</p>\n" +
+                "<a href=\""+link+"\" target=_blank style=\"display:inline-block;background-color:#fd4509;color:#fff;text-decoration:none;font-size:16px;margin-bottom:6px;padding:15px 30px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75)\">Katılmak için Tıkla</a>\n" +
+                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\""+link+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimseyle paylaşmayınız.</b></p>\n" +
+                "</div>\n" +
+                "</body>";
+        return sendMail(to, "YıldızPlace Giriş Bağlantısı", body);
+    }
+
+    private Result sendMail(String to, String subject, String body) {
         MimeMessage mimeMessage = javaMailSender.createMimeMessage();
         try {
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true);
