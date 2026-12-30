@@ -26,15 +26,17 @@ public interface UserTokenDao extends JpaRepository<UserToken, Integer>{
 
     List<UserToken> findAllByUserIp(String userIp);
 
+    long countByKindAndCreatedAtAfter(UserTokenKind kind, Date createdAfter);
+
     long countByKindAndUserIpAndCreatedAtAfter(UserTokenKind kind, String userIp, Date createdAfter);
 
     long countByKindAndUserIdAndCreatedAtAfter(UserTokenKind kind, int userId, Date createdAfter);
 
-    // Until the caller's transaction ends, on every copy of the application: whoever counts the links
-    // of this network (scope 1) or address (scope 2) next waits, and then sees the row written here.
+    // Until the caller's transaction ends, on every copy of the application: whoever counts login links
+    // next waits, and then sees the row written here. One lock for everybody, since the total is counted.
     @Transactional(propagation = Propagation.MANDATORY)
-    @Query(nativeQuery = true, value = "SELECT CAST(pg_advisory_xact_lock(:scope, hashtext(:value)) AS text)")
-    String lockLoginLinks(int scope, String value);
+    @Query(nativeQuery = true, value = "SELECT CAST(pg_advisory_xact_lock(1, 0) AS text)")
+    String lockLoginLinks();
 
     @Transactional
     @Modifying

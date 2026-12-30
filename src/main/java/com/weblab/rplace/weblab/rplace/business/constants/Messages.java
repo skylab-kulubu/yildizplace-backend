@@ -37,6 +37,7 @@ public class Messages {
     public static String eskylabLoginNotConfigured = "e-skylab ile giriş bu sunucuda henüz yapılandırılmadı!";
     public static String userNotFound = "Kullanıcı bulunamadı!";
     public static String lastPlacedTimeMustBeCorrect = "Piksel eklemek için son eklenen zamanı bekleyin!";
+    public static String maxTokenCountReached = "Şu an çok istek var, biraz sonra yeniden dene.";
     public static String maxTokenCountReachedByIp = "Bu ağdan son 1 saatte çok fazla giriş bağlantısı istendi! Lütfen 1 saat sonra tekrar deneyin!";
     public static String maxTokenCountReachedByUser = "Bu adrese 1 saat içinde en çok 5 giriş bağlantısı gönderilebilir! Lütfen 1 saat sonra tekrar deneyin!";
     public static String bannedIpsNotFound = "Yasaklı IP'ler bulunamadı!";

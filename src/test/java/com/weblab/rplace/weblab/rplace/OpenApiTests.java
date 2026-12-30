@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,7 +32,9 @@ class OpenApiTests {
 				.andExpect(jsonPath("$.info.title").value("YıldızPlace API"))
 				.andExpect(jsonPath("$.paths['/api/auth/session']").exists())
 				.andExpect(jsonPath("$.paths['/api/users/register']").exists())
-				.andExpect(jsonPath("$.paths['/api/users/register'].post.description").value(containsString("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR")))
+				.andExpect(jsonPath("$.paths['/api/users/register'].post.description").value(allOf(
+						containsString("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR"), containsString("PLACE_LOGIN_LINKS_PER_TEN_MINUTES"),
+						containsString("PLACE_LOGIN_LINKS_PER_DAY"))))
 				.andExpect(jsonPath("$.paths['/api/finalPixels']").exists())
 				// Only the getter's name: UserToken's constructor parameter is not a property.
 				.andExpect(jsonPath("$.components.schemas.UserToken.properties.used").exists())

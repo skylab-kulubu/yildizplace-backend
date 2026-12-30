@@ -28,6 +28,9 @@ services:
       PLACE_TRUSTED_PROXY_RANGES: "${PLACE_TRUSTED_PROXY_RANGES:-127.0.0.1/32,::1/128}"
       # Bir ağdan (tek dış adres) saatte istenebilecek en çok giriş bağlantısı.
       PLACE_LOGIN_LINKS_PER_IP_PER_HOUR: "1000"
+      # Herkese birlikte, 10 dakikada ve bir günde gönderilebilecek en çok giriş bağlantısı.
+      PLACE_LOGIN_LINKS_PER_TEN_MINUTES: "200"
+      PLACE_LOGIN_LINKS_PER_DAY: "3000"
       # Frontend'in yerel geliştirme sunucusu (http://localhost:3000) için CORS.
       SPRING_PROFILES_ACTIVE: dev
       # Log satırlarının service alanı. İzleri bir collector'a göndermek için

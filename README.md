@@ -280,6 +280,8 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `PLACE_LOGIN_LINK_TTL` | hayır | `1h` | Mailden gelen giriş bağlantısının geçerlilik süresi (`30m`, `1h` gibi) |
 | `PLACE_LOGIN_LINK_SINGLE_USE` | hayır | `false` | `true`: bağlantı yalnız bir kez giriş yapar. `false`: süresi dolana kadar yeniden giriş yapar (aşağıya bakın) |
 | `PLACE_LOGIN_LINKS_PER_IP_PER_HOUR` | hayır | `1000` | Bir ağdan (tek dış adres) saatte istenebilecek en çok giriş bağlantısı. Kampüs ağı dışarıya tek adresle çıkabilir: etkinlikteki herkes bu sayıya birlikte girer. Kişiyi asıl sınırlayan, adres başına saatte 5 bağlantıdır; o sabittir. Pozitif tam sayı değilse uygulama açılmaz |
+| `PLACE_LOGIN_LINKS_PER_TEN_MINUTES` | hayır | `200` | Herkese birlikte 10 dakikada gönderilebilecek en çok giriş bağlantısı. Mailler, platformun giriş kodlarının da çıktığı kutudan gider; bu sınır onların gecikmesini önler. 10 dakikada bundan çok kişinin gireceği bir etkinlikten önce yükseltin. Pozitif tam sayı değilse uygulama açılmaz |
+| `PLACE_LOGIN_LINKS_PER_DAY` | hayır | `3000` | Aynı sınırın son 24 saat için olanı. Pozitif tam sayı değilse uygulama açılmaz |
 | `PLACE_MAINTENANCE_ENABLED` | hayır | `true` | 15 dakikada bir bakım: süresi geçmiş yetkili oturumları ve dönülmemiş e-skylab girişlerini siler, düz kalmış giriş değerlerini özetler (aşağıya bakın) |
 | `PLACE_ELEVATED_SESSION_TTL` | hayır | `8h` | Admin ya da moderatör yetkili oturumun ömrü (`30m`, `8h` gibi); sonra oturum biter ve yeni girişte roller Keycloak'tan yeniden okunur (aşağıya bakın) |
 | `RETENTION_SWEEP_MODE` | hayır | `dry-run` | Günlük imha işi: `off`, `dry-run` (yalnız sayar) ya da `apply` (siler/boşaltır). Başka bir değerde uygulama açılmaz (aşağıya bakın) |
@@ -333,7 +335,7 @@ Servise varmadan reddedilen ve beklenmedik hatayla biten isteklerin cevabı RFC 
 `skynotify` için önce hazır olması gerekenler: Keycloak'ta `place-service` istemcisinin (yalnız servis hesabı) `skynotify:access` ve `skynotify:mails:send` rolleri, SkyNotify'da sistem şablonu `account.place-login-link`. Ayar eksikse uygulama eksik değişkeni söyleyerek açılmaz; kendiliğinden SMTP'ye dönmez.
 
 - SkyNotify yanıt vermezse ya da `5xx` dönerse aynı istek bir kez daha, aynı `Idempotency-Key` ile gönderilir; ilk istek alınmışsa ikinci mail çıkmaz. Token reddedilirse (`401`) yenisi alınıp bir kez daha denenir. Başka bir ret (`403`: rol yok, `404`: şablon yok) yeniden denenmez.
-- İkinci deneme de olmazsa kişi SMTP'deki yanıtın aynısını alır: `503`, `mail_not_sent`. Bağlantı kaydı silinir, saatlik sınıra sayılmaz. Kişi yeniden isterse yeni bir bağlantı, yeni bir mail olur.
+- İkinci deneme de olmazsa kişi SMTP'deki yanıtın aynısını alır: `503`, `mail_not_sent`. SkyNotify maili kesin almadıysa (bağlantı kurulamadı, token alınamadı, `4xx`, `500`, `503`) bağlantı kaydı silinir, sınırlara sayılmaz. İki denemeden birinin yanıtı kaybolduysa (zaman aşımı, kopan bağlantı, vekilin `502`/`504` yanıtı) mail yine de gelebilir: kayıt kalır, gelen maildeki bağlantı çalışır ve sınırlara sayılır. Kişi yeniden isterse yeni bir bağlantı, yeni bir mail olur.
 - Başarı, SkyNotify'ın maili kuyruğuna aldığı demektir; mail kısa süre sonra gider. Sonradan geri dönen mailden Place'in haberi olmaz.
 
 ### Giriş
@@ -349,13 +351,13 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir ([ADR 0060](https://github.com/s
   |---|---|---|
   | `invalid_school_mail` | `register`, `login` (`400`) | Adres okul adresi değil (`@std.yildiz.edu.tr`) ya da boş |
   | `banned` | `register`, `login`, oturumlu her uç (`403`) | Kişi ya da istek adresi yasaklı |
-  | `rate_limited` | `register` (`429`) | Son bir saatte bu adrese 5 ya da bu ağdan `PLACE_LOGIN_LINKS_PER_IP_PER_HOUR` bağlantı istendi |
-  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP ya da SkyNotify); biraz sonra yeniden denenebilir. Bağlantı kaydı silinir, saatlik sınıra sayılmaz |
+  | `rate_limited` | `register` (`429`) | Son bir saatte bu adrese 5 ya da bu ağdan `PLACE_LOGIN_LINKS_PER_IP_PER_HOUR` bağlantı istendi; ya da herkese birlikte `PLACE_LOGIN_LINKS_PER_TEN_MINUTES` (10 dakika) ya da `PLACE_LOGIN_LINKS_PER_DAY` (24 saat) doldu |
+  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP ya da SkyNotify); biraz sonra yeniden denenebilir. Bağlantı kaydı silinir, sınırlara sayılmaz; yalnız servisin yanıtı kaybolduysa kalır, çünkü mail yine de gelebilir |
   | `mail_login_closed` | `register`, `login` (`403`) | `eskylab` modu: e-skylab ile girilmeli |
   | `login_link_invalid` | `login` (`400`) | Bağlantı bilinmiyor, süresi dolmuş ya da (tek kullanımlık kipte) kullanılmış: yeni bağlantı istenmeli |
   | `session_ended` | oturumlu her uç (`401`) | Yetkili oturumun süresi doldu; yeniden giriş (sessiz e-skylab girişi yeter) |
 - Mailden gelen bağlantı (`/play?token=...`) `PLACE_LOGIN_LINK_TTL` kadar geçerlidir. `POST /api/users/login` her başarılı açılışta `user_token` çerezine yeni, rastgele bir oturum değeri yazar; bağlantının kendi değeri hiçbir zaman oturum olmaz. `PLACE_LOGIN_LINK_SINGLE_USE=false` (varsayılan) iken bağlantı süresi dolana kadar yeniden giriş yapar, çünkü Outlook'un bağlantı tarayıcısı bağlantıyı öğrenciden önce açabilir; frontend girişi açık bir tıklamaya bağladığında `true` yapılır ve bağlantı yalnız bir kez giriş yapar. Süresi dolmuş ya da bilinmeyen bir bağlantı (tek kullanımlık kipte kullanılmış olan da) `{"success":false,...}` döner. Bir adrese saatte en çok 5 bağlantı gider; oturumlar bu sayıya girmez.
-- Saatlik sınırlar aynı anda gelen isteklerde ve birden çok kopyada da tutar: bağlantının kaydı mailden önce, sayımla aynı kısa işlemde ve Postgres kilidi altında yazılır; mail beklenirken kilit ve bağlantı tutulmaz. Mail gitmezse kayıt silinir. Süreç o arada ölürse kayıt kalır ve bir saat sonra sayılmaz olur.
+- Sınırlar aynı anda gelen isteklerde ve birden çok kopyada da tutar: bağlantının kaydı mailden önce, sayımla aynı kısa işlemde ve herkes için tek bir Postgres kilidi altında yazılır; mail beklenirken kilit ve bağlantı tutulmaz. Mail kesin gitmediyse kayıt silinir. Süreç o arada ölürse kayıt kalır ve sınırın süresi (10 dakika, bir saat, bir gün) dolunca sayılmaz olur.
 - Çıkış her oturumda `POST /api/auth/eskylab/logout`'tur (form gönderimi, aşağıya bakın): mail oturumunu kapatıp frontend'e, e-skylab oturumunu Keycloak'ta da kapatıp frontend'e döner. `GET /api/users/logout` (fetch) canlı frontend için bir sürüm daha durur: yalnız Place oturumunu kapatır (kayıt ve `user_token`, `isAdmin` çerezleri silinir), Keycloak'a istek gitmez; cevapta `Deprecation: true` olur ve log yalnız sayıyı yazar. Frontend forma geçince kaldırılır.
 - `GET /api/auth/session` frontend'in ekranlarını seçmesi içindir: oturum yoksa `{"loggedIn":false}`; varsa okul adresi, kaynak (`mail`/`eskylab`), rol (`user`/`moderator`/`admin`) ve yetkili oturumda bitiş (`endsAt`). Bitmiş yetkili oturumla gelen istek (bu uç dahil) `401` ve `session_ended` alır.
 
@@ -514,8 +516,9 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `AnswersTests`, `ApiErrorsTests` | Ret kodlarının HTTP durumu; servise varmadan reddedilen ya da beklenmedik hatayla biten isteklerin cevabı |
 | `LoginRefusalCodeTests` | Mail girişinin her reddindeki `code` ve durum (okul dışı adres, saatlik sınır, bilinmeyen bağlantı) |
 | `MailNotSentTests` | SMTP'ye ulaşılamayınca `mail_not_sent`, adressiz `ERROR` logu, `place_mail_send_total{result="failed"}` ve sayılmayan bağlantı |
-| `SkyNotifyMailTests` | SkyNotify ile gönderim: istek, jetonun yenilenmesi, yanıt kaybolunca aynı anahtarla tek yeniden deneme, ulaşılamayınca `mail_not_sent`, saatlik sınır, adressiz ve bağlantısız log, üç giriş modu |
-| `LoginLinkLimitTests` | Saatlik sınırların aynı anda gelen isteklerde de tuttuğu, ağ sınırının ayardan okunduğu, maili hiç gitmemiş bir kaydın bir saat sonra sayılmadığı |
+| `SkyNotifyMailTests` | SkyNotify ile gönderim: istek, jetonun yenilenmesi, yanıt kaybolunca aynı anahtarla tek yeniden deneme, ulaşılamayınca `mail_not_sent`, yanıt kaybolunca duran ve çalışan, kesin rette silinen bağlantı, saatlik sınır, adressiz ve bağlantısız log, üç giriş modu |
+| `SmtpAnswerLostTests` | SMTP sunucusu maili aldıktan sonra susar ya da koparsa mail gitmiş olabilir, açık bir rette gitmemiştir |
+| `LoginLinkLimitTests` | Adres, ağ ve toplam (10 dakika, bir gün) sınırlarının aynı anda gelen isteklerde de tuttuğu, ayardan okunduğu, maili hiç gitmemiş bir kaydın bir saat sonra sayılmadığı |
 | `MailSenderSettingsTests` | `PLACE_MAIL_SENDER` yokken SMTP; bilinmeyen değerde ve eksik SkyNotify ayarında uygulamanın açılmadığı |
 | `FinalPixelTests` | Final resmin yüklenmesi (yerine geçme, bozuk hücrede hiçbir şeyin değişmemesi), özet, piksel konunca final rengi |
 | `OpenApiTests` | `/v3/api-docs`'un herkese açık olduğu; Swagger arayüzünün olmadığı |

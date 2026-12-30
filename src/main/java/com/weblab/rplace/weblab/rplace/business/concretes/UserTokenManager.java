@@ -31,10 +31,6 @@ public class UserTokenManager implements UserTokenService {
 
     private static final int LINKS_PER_ADDRESS_PER_HOUR = 5;
 
-    // Scopes of UserTokenDao.lockLoginLinks.
-    private static final int NETWORK = 1;
-    private static final int ADDRESS = 2;
-
     private final UserTokenDao userTokenDao;
 
     private final UserService userService;
@@ -45,6 +41,10 @@ public class UserTokenManager implements UserTokenService {
 
     private final int linksPerIpPerHour;
 
+    private final int linksPerTenMinutes;
+
+    private final int linksPerDay;
+
     @Value("${place.login.link-ttl}")
     private Duration loginLinkTtl;
 
@@ -53,15 +53,25 @@ public class UserTokenManager implements UserTokenService {
     private boolean loginLinkSingleUse;
 
     public UserTokenManager(@Lazy UserService userService, UserTokenDao userTokenDao, TurnstileService turnstileService, Clock clock,
-                            @Value("${place.login.links-per-ip-per-hour}") int linksPerIpPerHour) {
-        if (linksPerIpPerHour < 1) {
-            throw new IllegalStateException("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR must be a positive number");
-        }
+                            @Value("${place.login.links-per-ip-per-hour}") int linksPerIpPerHour,
+                            @Value("${place.login.links-per-ten-minutes}") int linksPerTenMinutes,
+                            @Value("${place.login.links-per-day}") int linksPerDay) {
+        requirePositive("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR", linksPerIpPerHour);
+        requirePositive("PLACE_LOGIN_LINKS_PER_TEN_MINUTES", linksPerTenMinutes);
+        requirePositive("PLACE_LOGIN_LINKS_PER_DAY", linksPerDay);
         this.userService = userService;
         this.userTokenDao = userTokenDao;
         this.turnstileService = turnstileService;
         this.clock = clock;
         this.linksPerIpPerHour = linksPerIpPerHour;
+        this.linksPerTenMinutes = linksPerTenMinutes;
+        this.linksPerDay = linksPerDay;
+    }
+
+    private static void requirePositive(String setting, int value) {
+        if (value < 1) {
+            throw new IllegalStateException(setting + " must be a positive number");
+        }
     }
 
     @Override
@@ -145,15 +155,19 @@ public class UserTokenManager implements UserTokenService {
     @Override
     @Transactional
     public Result reserveLoginLink(String schoolMail, String ipAddress, String linkToken) {
-        // Always the network before the address, so that two requests never wait for each other.
-        userTokenDao.lockLoginLinks(NETWORK, ipAddress);
+        userTokenDao.lockLoginLinks();
         Date now = Date.from(clock.instant());
+
+        // Everybody together: the mailbox these mails leave from also carries the platform's login codes.
+        if (linksSince(now, Duration.ofMinutes(10)) >= linksPerTenMinutes || linksSince(now, Duration.ofDays(1)) >= linksPerDay) {
+            return new ErrorResult(Messages.maxTokenCountReached, ErrorCodes.RATE_LIMITED);
+        }
+
         Date anHourAgo = new Date(now.getTime() - Duration.ofHours(1).toMillis());
         if (userTokenDao.countByKindAndUserIpAndCreatedAtAfter(UserTokenKind.LINK, ipAddress, anHourAgo) >= linksPerIpPerHour) {
             return new ErrorResult(Messages.maxTokenCountReachedByIp, ErrorCodes.RATE_LIMITED);
         }
 
-        userTokenDao.lockLoginLinks(ADDRESS, schoolMail);
         User user = userService.findOrCreateUser(schoolMail);
         if (userTokenDao.countByKindAndUserIdAndCreatedAtAfter(UserTokenKind.LINK, user.getId(), anHourAgo) >= LINKS_PER_ADDRESS_PER_HOUR) {
             return new ErrorResult(Messages.maxTokenCountReachedByUser, ErrorCodes.RATE_LIMITED);
@@ -168,6 +182,10 @@ public class UserTokenManager implements UserTokenService {
                 .kind(UserTokenKind.LINK)
                 .build());
         return new SuccessResult(Messages.tokenAdded);
+    }
+
+    private long linksSince(Date now, Duration ago) {
+        return userTokenDao.countByKindAndCreatedAtAfter(UserTokenKind.LINK, new Date(now.getTime() - ago.toMillis()));
     }
 
     @Override

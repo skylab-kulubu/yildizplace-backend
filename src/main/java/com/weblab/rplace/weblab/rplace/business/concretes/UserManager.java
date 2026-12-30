@@ -7,6 +7,7 @@ import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
 import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
 import com.weblab.rplace.weblab.rplace.entities.User;
@@ -71,23 +72,22 @@ public class UserManager implements UserService, UserDetailsService {
 
         String token = RandomTokens.generate();
 
-        // The link takes its place in the hourly limits before its mail goes: requests that arrive
+        // The link takes its place in the limits before its mail goes: requests that arrive
         // together cannot mail more than the limit. No lock and no connection is held during the mail.
         var reserved = userTokenService.reserveLoginLink(schoolMail, ipAddress, token);
         if (!reserved.isSuccess()) {
             return reserved;
         }
 
-        boolean mailed = false;
-        try {
-            var mailResult = emailService.sendLoginLink(schoolMail, frontend.loginLink(token));
-            mailed = mailResult.isSuccess();
-            return mailed ? new SuccessResult(Messages.registrationSuccessful) : mailResult;
-        } finally {
-            if (!mailed) {
-                userTokenService.releaseLoginLink(token);
-            }
+        var mailResult = emailService.sendLoginLink(schoolMail, frontend.loginLink(token));
+        if (mailResult.isSuccess()) {
+            return new SuccessResult(Messages.registrationSuccessful);
         }
+        // A mail that may still arrive keeps its link: it works, and it counts.
+        if (!(mailResult instanceof MailMayArriveResult)) {
+            userTokenService.releaseLoginLink(token);
+        }
+        return mailResult;
     }
 
     @Override

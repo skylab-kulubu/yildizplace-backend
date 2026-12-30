@@ -2,16 +2,20 @@ package com.weblab.rplace.weblab.rplace.core.utilities.mail.javaMailSender;
 
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.mail.SendFailedException;
 import jakarta.mail.internet.MimeMessage;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
@@ -75,8 +79,28 @@ public class JavaMailSenderManager implements EmailService {
             failed.increment();
             log.error("Mail \"{}\" could not be sent ({} failures since start): {}",
                     subject, (long) failed.count(), causeClasses(e));
-            return new ErrorResult(Messages.emailNotSent, ErrorCodes.MAIL_NOT_SENT);
+            return mayHaveBeenTaken(e)
+                    ? new MailMayArriveResult() : new ErrorResult(Messages.emailNotSent, ErrorCodes.MAIL_NOT_SENT);
         }
+    }
+
+    // The connection broke or went silent once the mail was on its way, so the server may have taken it.
+    // Not when there was no connection (Spring gives that failure as the cause too) or the server said no.
+    private static boolean mayHaveBeenTaken(Exception e) {
+        if (!(e instanceof MailSendException unsent)) {
+            return false;
+        }
+        Exception[] failures = unsent.getMessageExceptions();
+        if (failures.length == 0) {
+            // The mail went; only the goodbye failed.
+            return true;
+        }
+        if (failures[0] == e.getCause()) {
+            return false;
+        }
+        // An SMTP answer of -1: the connection ended without one.
+        return !(failures[0] instanceof SendFailedException)
+                || failures[0] instanceof SMTPSendFailedException refusal && refusal.getReturnCode() < 0;
     }
 
     // The classes of the exception and its causes (MailSendException < MailConnectException < ...),

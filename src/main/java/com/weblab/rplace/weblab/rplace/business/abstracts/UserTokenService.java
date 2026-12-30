@@ -25,11 +25,13 @@ public interface UserTokenService {
     Result endSession(String sessionToken);
 
     // Writes the row of a login link that is about to be mailed, or refuses it with RATE_LIMITED: at most 5
-    // an hour to one address and PLACE_LOGIN_LINKS_PER_IP_PER_HOUR from one network, also for requests
-    // that arrive at the same moment. A row whose mail never went (the process died) counts for the hour.
+    // an hour to one address, PLACE_LOGIN_LINKS_PER_IP_PER_HOUR from one network, and
+    // PLACE_LOGIN_LINKS_PER_TEN_MINUTES and PLACE_LOGIN_LINKS_PER_DAY from everybody together, also for
+    // requests that arrive at the same moment. A row whose mail never went (the process died) counts until
+    // these times are over.
     Result reserveLoginLink(String schoolMail, String ipAddress, String linkToken);
 
-    // The mail did not go: the link is gone and no longer counts.
+    // The mail certainly did not go: the link is gone and no longer counts.
     void releaseLoginLink(String linkToken);
 
     DataResult<TokenExtendResponseDto> extendToken(TokenExtendRequestDto tokenVerifyRequestDto);
