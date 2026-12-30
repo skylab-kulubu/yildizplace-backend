@@ -145,30 +145,31 @@ class BringBackPixelsTests {
 		log(RED);
 
 		// Someone is placing a pixel on the area's last column and has not finished.
-		try (Connection connection = dataSource.getConnection()) {
-			connection.setAutoCommit(false);
-			try (var row = connection.createStatement()) {
-				row.executeQuery("SELECT id FROM pixels WHERE x = 49 AND y = 0 FOR UPDATE");
-			}
-			var broughtBack = CompletableFuture.supplyAsync(() -> {
-				try {
-					return bringBack(0, 0, 49, 49).andReturn().getResponse().getStatus();
-				} catch (Exception e) {
-					throw new IllegalStateException(e);
-				}
-			});
-			waitUntilSomeoneWaits();
-
+		bringBackHeldUpAt(49, 0, () -> {
 			// The first columns are done and free again, not locked until the end.
 			assertThat(database.queryForObject("SELECT count(*) FROM pixels WHERE x = 0 AND color = ?", Integer.class, BLUE)).isEqualTo(60 - 10);
 			assertThat(database.queryForList("SELECT id FROM pixels WHERE x = 0 FOR UPDATE SKIP LOCKED")).hasSize(60);
-
-			connection.commit();
-			assertThat(broughtBack.get(30, TimeUnit.SECONDS)).isEqualTo(200);
-		}
+		});
 
 		assertThat(database.queryForObject("SELECT count(*) FROM pixels WHERE color = ? AND x < 50 AND y < 50", Integer.class, BLUE)).isEqualTo(2500);
 		assertThat(database.queryForObject("SELECT count(*) FROM pixels WHERE color = ?", Integer.class, RED)).isEqualTo(3600 - 2500);
+	}
+
+	@Test
+	void aPixelPlacedWhileTheAreaIsBroughtBackStays() throws Exception {
+		database.update("INSERT INTO pixels (x, y, color) SELECT x, y, ? FROM generate_series(0, 49) x, generate_series(0, 49) y", RED);
+		log(BLUE);
+		log(RED);
+
+		// The first part waits; the last column's turn has not come.
+		bringBackHeldUpAt(0, 0, () -> {
+			database.update("UPDATE pixels SET color = ? WHERE x = 49 AND y = 49", GREEN);
+			database.update("INSERT INTO pixel_logs (pixel_id, new_color, placed_at) SELECT id, ?, ? FROM pixels WHERE x = 49 AND y = 49",
+					GREEN, new Timestamp(System.currentTimeMillis()));
+		});
+
+		assertThat(colour(49, 49)).isEqualTo(GREEN);
+		assertThat(database.queryForObject("SELECT count(*) FROM pixels WHERE color = ?", Integer.class, BLUE)).isEqualTo(2500 - 1);
 	}
 
 	@Test
@@ -270,6 +271,27 @@ class BringBackPixelsTests {
 				.content("{\"startX\":" + startX + ",\"startY\":" + startY + ",\"endX\":" + endX + ",\"endY\":" + endY + "}"));
 	}
 
+	/** Brings back the area 0,0-49,49, does this while the part with the cell waits for it, and then lets it go on. */
+	private void bringBackHeldUpAt(int x, int y, Runnable meanwhile) throws Exception {
+		try (Connection connection = dataSource.getConnection()) {
+			connection.setAutoCommit(false);
+			try (var row = connection.createStatement()) {
+				row.executeQuery("SELECT id FROM pixels WHERE x = " + x + " AND y = " + y + " FOR UPDATE");
+			}
+			var broughtBack = CompletableFuture.supplyAsync(() -> {
+				try {
+					return bringBack(0, 0, 49, 49).andReturn().getResponse().getStatus();
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			});
+			waitUntilSomeoneWaits();
+			meanwhile.run();
+			connection.commit();
+			assertThat(broughtBack.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+		}
+	}
+
 	private List<FillDto> shownFills() {
 		var fills = ArgumentCaptor.forClass(Object.class);
 		verify(broadcasts, atLeast(1)).convertAndSend(eq("/topic/fill"), fills.capture());
@@ -281,11 +303,12 @@ class BringBackPixelsTests {
 		if (database.update("UPDATE pixels SET color = ? WHERE x = ? AND y = ?", colour, x, y) == 0) {
 			database.update("INSERT INTO pixels (x, y, color) VALUES (?, ?, ?)", x, y, colour);
 		}
-		// After whatever this test's calls have logged at the real time.
-		if (database.queryForObject("SELECT count(*) FROM pixel_logs WHERE placed_at > ?", Integer.class, new Timestamp(placed + 1000)) > 0) {
-			placed = System.currentTimeMillis();
-		}
 		placed += 1000;
+		// What this test's calls logged at the real time moves an hour back: this pixel comes after it and
+		// still lies in the past.
+		if (database.queryForObject("SELECT count(*) FROM pixel_logs WHERE placed_at >= ?", Integer.class, new Timestamp(placed)) > 0) {
+			database.update("UPDATE pixel_logs SET placed_at = placed_at - interval '1 hour'");
+		}
 		database.update("INSERT INTO pixel_logs (pixel_id, new_color, placed_at) SELECT id, ?, ? FROM pixels WHERE x = ? AND y = ?",
 				colour, new Timestamp(placed), x, y);
 	}

@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 import static com.weblab.rplace.weblab.rplace.FakeEskylab.FRONTEND;
@@ -335,6 +336,23 @@ class BanTests {
 				"resource_access", placeClientRoles("place:admin"))).andReturn().getResponse().getCookie("user_token");
 		banUser(anotherAdmin, schoolMail).andExpect(status().isOk());
 		assertThat(bansOf(schoolMail)).isEqualTo(1);
+	}
+
+	@Test
+	void anAddressBanDoesNotStopAnAdminFromPlacingPixels() throws Exception {
+		String schoolMail = "agi.yasakli.admin@std.yildiz.edu.tr";
+		Cookie admin = EskylabLogin.logIn(mockMvc, claims("school_email", schoolMail,
+				"resource_access", placeClientRoles("place:admin"))).andReturn().getResponse().getCookie("user_token");
+		banIp(moderator("yasak.moderator16@std.yildiz.edu.tr"), "203.0.113.16");
+		// As after a Turnstile check.
+		database.update("UPDATE user_tokens SET cloudflare_token = 'turnstile', valid_until = ? "
+				+ "WHERE user_id = (SELECT id FROM users WHERE school_mail = ?)", LocalDateTime.now().plusSeconds(90), schoolMail);
+
+		mockMvc.perform(post("/api/pixels/addProtectedPixel").cookie(admin).with(TraefikProxy.forwarding("203.0.113.16"))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"color\":\"ff4500\",\"number\":" + PlaceApi.packed(301, 301) + ",\"token\":\"turnstile\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true));
 	}
 
 	@Test
