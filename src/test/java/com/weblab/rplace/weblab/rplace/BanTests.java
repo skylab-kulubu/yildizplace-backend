@@ -319,6 +319,25 @@ class BanTests {
 	}
 
 	@Test
+	void aModeratorCannotBanAnAdminWhoIsLoggedIn() throws Exception {
+		String schoolMail = "yasaklanamaz.admin@std.yildiz.edu.tr";
+		Cookie admin = EskylabLogin.logIn(mockMvc, claims("school_email", schoolMail,
+				"resource_access", placeClientRoles("place:admin"))).andReturn().getResponse().getCookie("user_token");
+
+		banUser(moderator("yasak.moderator15@std.yildiz.edu.tr"), schoolMail)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.success").value(false))
+				.andExpect(jsonPath("$.code").value("cannot_ban_admin"));
+		assertThat(bansOf(schoolMail)).isZero();
+		PlaceApi.placeAPixelWith(mockMvc, admin).andExpect(PlaceApi.sessionWorks());
+
+		Cookie anotherAdmin = EskylabLogin.logIn(mockMvc, claims("school_email", "yasaklayan.admin@std.yildiz.edu.tr",
+				"resource_access", placeClientRoles("place:admin"))).andReturn().getResponse().getCookie("user_token");
+		banUser(anotherAdmin, schoolMail).andExpect(status().isOk());
+		assertThat(bansOf(schoolMail)).isEqualTo(1);
+	}
+
+	@Test
 	void aModeratorCannotBanThemselves() throws Exception {
 		Cookie moderator = moderator("kendini.yasaklayan@std.yildiz.edu.tr");
 
