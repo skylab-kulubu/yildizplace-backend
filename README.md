@@ -508,7 +508,7 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
 | `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
 | `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı, aynı anda gelen isteklerde de |
-| `BringBackPixelsTests` | Alanı geri getirme: ikinci kez istenince geri alınmış rengin gelmemesi, yayınlanan renkler, parça parça işlemler, hücrenin geçmişi; aralıktaki pikseller (her hücre bir kez, uzun aralıkta bütün tuval) |
+| `BringBackPixelsTests` | Alanı geri getirme: ikinci kez istenince geri alınmış rengin gelmemesi, yayınlanan renkler, parça parça işlemler, hücrenin geçmişi; aralıktaki pikseller (her hücre bir kez, uzun aralıkta bütün tuval); iki sorgunun da kayıt tablosunu baştan sona okumadığı |
 | `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |

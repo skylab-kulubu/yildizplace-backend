@@ -1,16 +1,20 @@
 package com.weblab.rplace.weblab.rplace;
 
+import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.PixelDao;
 import com.weblab.rplace.weblab.rplace.entities.dtos.FillDto;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -23,6 +27,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -228,6 +233,31 @@ class BringBackPixelsTests {
 					.andExpect(jsonPath("$.success").value(true))
 					.andExpect(jsonPath("$.data.length()").value(2));
 		}
+	}
+
+	// A full canvas with two placements a cell, as large as the log of a busy event.
+	@Test
+	void neitherQueryReadsTheWholeLog() throws Exception {
+		database.update("INSERT INTO pixels (x, y, color) SELECT x, y, ? FROM generate_series(0, 399) x, generate_series(0, 399) y", RED);
+		database.update("INSERT INTO pixel_logs (pixel_id, new_color, placed_at) "
+				+ "SELECT p.id, CASE n WHEN 1 THEN ? ELSE ? END, now() - random() * interval '15 days' - (2 - n) * interval '15 days' "
+				+ "FROM generate_series(1, 2) n, pixels p", BLUE, RED);
+		database.execute("ANALYZE pixels, pixel_logs");
+		String bringBack = PixelDao.class.getMethod("bringBackPreviousPixels", int.class, int.class, int.class, int.class, int.class, String.class)
+				.getAnnotation(Query.class).value();
+
+		assertThat(planOf(bringBack, Map.of("startX", 100, "endX", 119, "startY", 100, "endY", 149, "userId", database.queryForObject("SELECT min(id) FROM users", Integer.class), "placerIp", "192.0.2.1")))
+				.contains("pixel_logs_pixel_id_placed_at_idx").doesNotContain("Seq Scan on pixel_logs");
+		assertThat(planOf("SELECT p.x, p.y, p.color FROM pixels p WHERE p.id IN (SELECT l.pixel_id FROM pixel_logs l "
+				+ "WHERE l.placed_at BETWEEN now() - interval '1 hour' AND now())", Map.of()))
+				.contains("pixel_logs_placed_at_idx").doesNotContain("Seq Scan on pixel_logs");
+	}
+
+	private String planOf(String query, Map<String, ?> parameters) {
+		String plan = String.join("\n", new NamedParameterJdbcTemplate(database)
+				.queryForList("EXPLAIN (ANALYZE, BUFFERS OFF) " + query, parameters, String.class));
+		LoggerFactory.getLogger(getClass()).info("query plan: {}", plan);
+		return plan;
 	}
 
 	private ResultActions changedBetween(long start, long end) throws Exception {
