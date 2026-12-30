@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.Timestamp;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -244,10 +245,10 @@ class BringBackPixelsTests {
 				+ "SELECT p.id, CASE n WHEN 1 THEN ? ELSE ? END, now() - random() * interval '15 days' - (2 - n) * interval '15 days' "
 				+ "FROM generate_series(1, 2) n, pixels p", BLUE, RED);
 		database.execute("ANALYZE pixels, pixel_logs");
-		String bringBack = PixelDao.class.getMethod("bringBackPreviousPixels", int.class, int.class, int.class, int.class, int.class, String.class)
+		String bringBack = PixelDao.class.getMethod("bringBackPreviousPixels", int.class, int.class, int.class, int.class, Date.class, int.class, String.class)
 				.getAnnotation(Query.class).value();
 
-		assertThat(planOf(bringBack, Map.of("startX", 100, "endX", 119, "startY", 100, "endY", 149, "userId", database.queryForObject("SELECT min(id) FROM users", Integer.class), "placerIp", "192.0.2.1")))
+		assertThat(planOf(bringBack, Map.of("startX", 100, "endX", 119, "startY", 100, "endY", 149, "askedAt", new Timestamp(System.currentTimeMillis()), "userId", database.queryForObject("SELECT min(id) FROM users", Integer.class), "placerIp", "192.0.2.1")))
 				.contains("pixel_logs_pixel_id_placed_at_idx").doesNotContain("Seq Scan on pixel_logs");
 		assertThat(planOf("SELECT p.x, p.y, p.color FROM pixels p WHERE p.id IN (SELECT l.pixel_id FROM pixel_logs l "
 				+ "WHERE l.placed_at BETWEEN now() - interval '1 hour' AND now())", Map.of()))

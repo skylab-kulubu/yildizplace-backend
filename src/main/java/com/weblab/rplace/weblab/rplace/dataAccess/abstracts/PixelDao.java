@@ -37,7 +37,9 @@ public interface PixelDao extends JpaRepository<Pixel, Integer> {
 	// Undoes the last placement on every cell of the area: the cell gets the colour it had before it, white
 	// if there was none. Rows written here (restored) are not placements, so asking twice undoes one
 	// placement, and a colour undone once is not what a later undo brings back. Cells nobody placed a
-	// pixel on stay as they are. Returns the cells that changed, column by column.
+	// pixel on stay as they are, and so do cells placed on after askedAt: an area is brought back in parts,
+	// and a pixel placed before its part's turn would be undone in place of the one meant. Returns the
+	// cells that changed, column by column.
 	@Transactional
 	@Query(nativeQuery = true, value = """
 			WITH target AS (
@@ -51,7 +53,7 @@ public interface PixelDao extends JpaRepository<Pixel, Integer> {
 			        SELECT l.new_color FROM pixel_logs l
 			        WHERE l.pixel_id = p.id AND (l.placed_at, l.id) < (latest.placed_at, latest.id)
 			        ORDER BY l.placed_at DESC, l.id DESC LIMIT 1) earlier ON true
-			    WHERE p.x BETWEEN :startX AND :endX AND p.y BETWEEN :startY AND :endY
+			    WHERE p.x BETWEEN :startX AND :endX AND p.y BETWEEN :startY AND :endY AND latest.placed_at <= :askedAt
 			), changed AS (
 			    UPDATE pixels p SET color = target.color FROM target
 			    WHERE p.id = target.id AND p.color IS DISTINCT FROM target.color
@@ -61,7 +63,7 @@ public interface PixelDao extends JpaRepository<Pixel, Integer> {
 			    SELECT color, CURRENT_TIMESTAMP, :placerIp, id, :userId, true FROM changed
 			)
 			SELECT x, y, color FROM changed ORDER BY x, y""")
-	List<RestoredCell> bringBackPreviousPixels(int startX, int endX, int startY, int endY, int userId, String placerIp);
+	List<RestoredCell> bringBackPreviousPixels(int startX, int endX, int startY, int endY, Date askedAt, int userId, String placerIp);
 
 	// Cells placed on or brought back in the range, each once, with the colour they have now.
 	@Query("SELECT new com.weblab.rplace.weblab.rplace.entities.dtos.PixelDto(p.x, p.y, p.color) FROM Pixel p "

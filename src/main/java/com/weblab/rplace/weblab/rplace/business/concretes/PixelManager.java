@@ -8,6 +8,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 
 import com.weblab.rplace.weblab.rplace.business.abstracts.*;
@@ -40,6 +41,9 @@ public class PixelManager implements PixelService {
 
 	// Cells one transaction of bringBackPreviousPixels locks, at most (one column at least).
 	private static final int CELLS_BROUGHT_BACK_AT_ONCE = 1000;
+
+	// Between two parts that changed something: every open canvas gets up to a message a cell.
+	private static final Duration PAUSE_BETWEEN_PARTS = Duration.ofMillis(100);
 
 	private final PixelDao pixelDao;
 
@@ -129,12 +133,7 @@ public class PixelManager implements PixelService {
 		}
 
 
-		var ipBanResult = banService.isIpBanned(ipAddress);
-		if(ipBanResult.isSuccess()){
-			return ErrorDataResult.withCode(ipBanResult.getMessage(), ErrorCodes.BANNED);
-		}
-
-
+		// An address ban is TokenAuthFilter's: it does not hold for admins and moderators.
 		var userBanResult = banService.isUserBanned(userResult.getData().getSchoolMail());
 		if(userBanResult.isSuccess()){
 			return ErrorDataResult.withCode(userBanResult.getMessage(), ErrorCodes.BANNED);
@@ -354,6 +353,8 @@ public class PixelManager implements PixelService {
 		}
 		int adminId = adminResult.getData().getId();
 
+		Date askedAt = new Date();
+
 		// Before the first part: what is done stays done if a later part fails.
 		audit.record("canvas_bring_back", area(fillDto), null);
 
@@ -363,8 +364,11 @@ public class PixelManager implements PixelService {
 		int endY = Math.min(fillDto.getEndY(), Integer.parseInt(canvasMaxPixelY));
 		int columns = Math.max(1, CELLS_BROUGHT_BACK_AT_ONCE / Math.max(1, endY - startY + 1));
 		for (int x = startX; x <= endX; x += columns) {
-			var restored = pixelDao.bringBackPreviousPixels(x, Math.min(x + columns - 1, endX), startY, endY, adminId, ipAddress);
+			var restored = pixelDao.bringBackPreviousPixels(x, Math.min(x + columns - 1, endX), startY, endY, askedAt, adminId, ipAddress);
 			areasOfOneColour(restored).forEach(onRestored);
+			if (!restored.isEmpty() && x + columns <= endX) {
+				LockSupport.parkNanos(PAUSE_BETWEEN_PARTS.toNanos());
+			}
 		}
 
 		return new SuccessDataResult<>(null,Messages.bringBackPreviousPixelsSuccessfullyExecuted);
