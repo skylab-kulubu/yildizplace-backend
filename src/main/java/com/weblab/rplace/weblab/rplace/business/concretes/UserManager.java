@@ -5,14 +5,12 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.UserService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserTokenService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
-import com.weblab.rplace.weblab.rplace.core.security.TokenHashes;
 import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
 import com.weblab.rplace.weblab.rplace.entities.User;
-import com.weblab.rplace.weblab.rplace.entities.UserToken;
-import com.weblab.rplace.weblab.rplace.entities.UserTokenKind;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
@@ -67,44 +65,29 @@ public class UserManager implements UserService, UserDetailsService {
             return new ErrorResult(Messages.ipBanned, ErrorCodes.BANNED);
         }
 
-        if(!CheckIfMaxTokenCountReachedByIp(ipAddress).isSuccess()){
-            return new ErrorResult(Messages.maxTokenCountReachedByIp, ErrorCodes.RATE_LIMITED);
-        }
-
-        if (!CheckIfMaxTokenCountReachedBySchoolMail(schoolMail).isSuccess()) {
-            return new ErrorResult(Messages.maxTokenCountReachedByUser, ErrorCodes.RATE_LIMITED);
-        }
-
         // Only the message: the ban record names the moderator who made it.
         if (banService.isUserBanned(schoolMail).isSuccess()) {
             return new ErrorResult(Messages.userIsBanned, ErrorCodes.BANNED);
         }
 
-
-        User user = findOrCreateUser(schoolMail);
-
         String token = RandomTokens.generate();
-        String link = frontend.loginLink(token);
 
-        // No link row when the mail did not go: the hourly limits count only mailed links.
-        var mailResult = emailService.sendLoginLink(schoolMail, link);
-        if (!mailResult.isSuccess()) {
-            return mailResult;
+        // The link takes its place in the limits before its mail goes: requests that arrive
+        // together cannot mail more than the limit. No lock and no connection is held during the mail.
+        var reserved = userTokenService.reserveLoginLink(schoolMail, ipAddress, token);
+        if (!reserved.isSuccess()) {
+            return reserved;
         }
 
-        UserToken userToken = new UserToken().builder()
-                .tokenHash(TokenHashes.sha256Hex(token))
-                .userId(user.getId())
-                .isUsed(false)
-                .createdAt(new Date())
-                .userIp(ipAddress)
-                .kind(UserTokenKind.LINK)
-                .build();
-
-        userTokenService.addToken(userToken);
-
-        return new SuccessResult(Messages.registrationSuccessful);
-
+        var mailResult = emailService.sendLoginLink(schoolMail, frontend.loginLink(token));
+        if (mailResult.isSuccess()) {
+            return new SuccessResult(Messages.registrationSuccessful);
+        }
+        // A mail that may still arrive keeps its link: it works, and it counts.
+        if (!(mailResult instanceof MailMayArriveResult)) {
+            userTokenService.releaseLoginLink(token);
+        }
+        return mailResult;
     }
 
     @Override
@@ -153,40 +136,6 @@ public class UserManager implements UserService, UserDetailsService {
             user = userDao.findBySchoolMail(schoolMail);
         }
         return user;
-    }
-
-    private Result CheckIfMaxTokenCountReachedBySchoolMail(String schoolMail) {
-        var maxTokenCountByUserPerHour = 5;
-
-        var result = userTokenService.getLoginLinksBetweenDatesBySchoolMail(new Date(System.currentTimeMillis() - 3600000),
-                new Date(), schoolMail);
-
-        if (result.getData() == null) {
-           return new SuccessDataResult<>();
-        }
-
-        if (result.getData().size() >= maxTokenCountByUserPerHour) {
-            return new ErrorResult(Messages.maxTokenCountReachedByUser);
-        } else {
-            return new SuccessResult();
-        }
-    }
-
-    private Result CheckIfMaxTokenCountReachedByIp(String ipAddress) {
-        var maxTokenCountByIpPerHour = 100;
-
-        var result = userTokenService.getLoginLinksBetweenDatesByIp(new Date(System.currentTimeMillis() - 3600000),
-                new Date(), ipAddress);
-
-        if (result.getData() == null) {
-            return new SuccessDataResult<>();
-        }
-
-        if (result.getData().size() >= maxTokenCountByIpPerHour) {
-            return new ErrorResult(Messages.maxTokenCountReachedByIp);
-        } else {
-            return new SuccessResult();
-        }
     }
 
     private boolean CheckIfSchoolMailCorrect(String schoolMail) {

@@ -1,6 +1,10 @@
 package com.weblab.rplace.weblab.rplace;
 
+import com.weblab.rplace.weblab.rplace.core.security.eskylab.EskylabClient;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.skyNotify.SkyNotifyManager;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import org.junit.jupiter.api.AfterAll;
@@ -24,11 +28,13 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -79,6 +85,12 @@ class SkyNotifyMailTests {
 
 	@Autowired
 	private TestClock clock;
+
+	@Autowired
+	private EskylabClient keycloak;
+
+	@Autowired
+	private RestClient.Builder restClientBuilder;
 
 	/** The errors of observed calls, as a trace would keep them: with their messages and causes. */
 	private static final List<String> observedErrors = new CopyOnWriteArrayList<>();
@@ -174,6 +186,39 @@ class SkyNotifyMailTests {
 				.andExpect(jsonPath("$.success").value(true));
 	}
 
+	// The mail of the first try may be on its way, whatever became of the second.
+	@Test
+	void aLinkWhoseAnswerWasLostStaysAndWorks() throws Exception {
+		int person = 0;
+		for (Integer[] answers : new Integer[][]{{FakeSkyNotify.NO_ANSWER, FakeSkyNotify.NO_ANSWER},
+				{FakeSkyNotify.NO_ANSWER, 503}, {FakeSkyNotify.NO_ANSWER, 409}, {504, 504}, {503, 502}}) {
+			String address = "yanit.gelmedi" + ++person + "@std.yildiz.edu.tr";
+			skyNotify.reset();
+			skyNotify.answerNext(answers);
+
+			askForALink(address).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("mail_not_sent"));
+
+			assertThat(links(address)).as("after %s", List.of(answers)).isEqualTo(1);
+			MailLogin.openLink(mockMvc, linkToken(JSON.readTree(skyNotify.mails().get(0).body())))
+					.andExpect(jsonPath("$.success").value(true));
+		}
+	}
+
+	@Test
+	void withoutAConnectionTheMailCertainlyDidNotGo() throws Exception {
+		int closedPort;
+		try (ServerSocket socket = new ServerSocket(0)) {
+			closedPort = socket.getLocalPort();
+		}
+		var unreachable = new SkyNotifyManager("http://127.0.0.1:" + closedPort, "place-service", FakeSkyNotify.CLIENT_SECRET,
+				keycloak, restClientBuilder, clock, new SimpleMeterRegistry());
+
+		var result = unreachable.sendLoginLink("ulasilmaz@std.yildiz.edu.tr", "https://place.test/play?token=t");
+
+		assertThat(result.getCode()).isEqualTo("mail_not_sent");
+		assertThat(result).isNotInstanceOf(MailMayArriveResult.class);
+	}
+
 	@Test
 	void aSilentSkyNotifyFailsTheMailInTime() throws Exception {
 		skyNotify.answerNext(FakeSkyNotify.SILENCE, FakeSkyNotify.SILENCE);
@@ -186,6 +231,7 @@ class SkyNotifyMailTests {
 		// Two tries of 5 seconds each (spring.http.clients.read-timeout).
 		assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(14));
 		assertThat(skyNotify.mails()).hasSize(2);
+		assertThat(links("sessiz.servis@std.yildiz.edu.tr")).isEqualTo(1);
 	}
 
 	@Test
@@ -210,6 +256,7 @@ class SkyNotifyMailTests {
 					.andExpect(jsonPath("$.code").value("mail_not_sent"));
 
 			assertThat(skyNotify.mails()).hasSize(1);
+			assertThat(links("ret.edildi@std.yildiz.edu.tr")).isZero();
 		}
 	}
 
