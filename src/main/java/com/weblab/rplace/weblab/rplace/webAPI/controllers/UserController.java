@@ -10,6 +10,7 @@ import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessResult;
 import com.weblab.rplace.weblab.rplace.entities.dtos.RegisterRequestDto;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,8 @@ public class UserController {
 
     // POST with a JSON body {"schoolMail": ...}. The live frontend still asks with GET ?schoolMail=, which
     // keeps working for now: counted in the log (never the address) and answered with a Deprecation header.
+    @Operation(description = "Okul adresine giriş bağlantısı gönderir. Bir adrese saatte en çok 5, bir ağdan en çok "
+            + "PLACE_LOGIN_LINKS_PER_IP_PER_HOUR bağlantı; aşan istek 429 ve rate_limited alır.")
     @RequestMapping(value = "/register", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<Result> registerUser(@RequestBody(required = false) RegisterRequestDto registerRequestDto,
                                                @RequestParam(required = false) String schoolMail,

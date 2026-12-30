@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -28,6 +29,12 @@ import java.util.List;
 @Service
 public class UserTokenManager implements UserTokenService {
 
+    private static final int LINKS_PER_ADDRESS_PER_HOUR = 5;
+
+    // Scopes of UserTokenDao.lockLoginLinks.
+    private static final int NETWORK = 1;
+    private static final int ADDRESS = 2;
+
     private final UserTokenDao userTokenDao;
 
     private final UserService userService;
@@ -36,6 +43,8 @@ public class UserTokenManager implements UserTokenService {
 
     private final Clock clock;
 
+    private final int linksPerIpPerHour;
+
     @Value("${place.login.link-ttl}")
     private Duration loginLinkTtl;
 
@@ -43,11 +52,16 @@ public class UserTokenManager implements UserTokenService {
     @Value("${place.login.link-single-use}")
     private boolean loginLinkSingleUse;
 
-    public UserTokenManager(@Lazy UserService userService, UserTokenDao userTokenDao, TurnstileService turnstileService, Clock clock) {
+    public UserTokenManager(@Lazy UserService userService, UserTokenDao userTokenDao, TurnstileService turnstileService, Clock clock,
+                            @Value("${place.login.links-per-ip-per-hour}") int linksPerIpPerHour) {
+        if (linksPerIpPerHour < 1) {
+            throw new IllegalStateException("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR must be a positive number");
+        }
         this.userService = userService;
         this.userTokenDao = userTokenDao;
         this.turnstileService = turnstileService;
         this.clock = clock;
+        this.linksPerIpPerHour = linksPerIpPerHour;
     }
 
     @Override
@@ -129,32 +143,36 @@ public class UserTokenManager implements UserTokenService {
     }
 
     @Override
-    public DataResult<List<UserToken>> getLoginLinksBetweenDatesByIp(Date startDate, Date endDate ,String ipAddress) {
-        List<UserToken> result = userTokenDao.findAllByCreatedAtBetweenAndUserIpAndKind(startDate, endDate, ipAddress, UserTokenKind.LINK);
-
-        if (result == null) {
-            return new ErrorDataResult<List<UserToken>>(Messages.tokenNotFound);
+    @Transactional
+    public Result reserveLoginLink(String schoolMail, String ipAddress, String linkToken) {
+        // Always the network before the address, so that two requests never wait for each other.
+        userTokenDao.lockLoginLinks(NETWORK, ipAddress);
+        Date now = Date.from(clock.instant());
+        Date anHourAgo = new Date(now.getTime() - Duration.ofHours(1).toMillis());
+        if (userTokenDao.countByKindAndUserIpAndCreatedAtAfter(UserTokenKind.LINK, ipAddress, anHourAgo) >= linksPerIpPerHour) {
+            return new ErrorResult(Messages.maxTokenCountReachedByIp, ErrorCodes.RATE_LIMITED);
         }
 
-        return new SuccessDataResult<List<UserToken>>(result, Messages.tokenFound);
+        userTokenDao.lockLoginLinks(ADDRESS, schoolMail);
+        User user = userService.findOrCreateUser(schoolMail);
+        if (userTokenDao.countByKindAndUserIdAndCreatedAtAfter(UserTokenKind.LINK, user.getId(), anHourAgo) >= LINKS_PER_ADDRESS_PER_HOUR) {
+            return new ErrorResult(Messages.maxTokenCountReachedByUser, ErrorCodes.RATE_LIMITED);
+        }
+
+        userTokenDao.save(UserToken.builder()
+                .tokenHash(TokenHashes.sha256Hex(linkToken))
+                .userId(user.getId())
+                .isUsed(false)
+                .createdAt(now)
+                .userIp(ipAddress)
+                .kind(UserTokenKind.LINK)
+                .build());
+        return new SuccessResult(Messages.tokenAdded);
     }
 
     @Override
-    public DataResult<List<UserToken>> getLoginLinksBetweenDatesBySchoolMail(Date startDate, Date endDate, String schoolMail) {
-        DataResult<User> userResult = userService.getUserBySchoolMail(schoolMail);
-
-        if (!userResult.isSuccess()) {
-            return new ErrorDataResult<List<UserToken>>(userResult.getMessage());
-        }
-
-
-        List<UserToken> result = userTokenDao.findAllByCreatedAtBetweenAndUserIdAndKind(startDate, endDate, userResult.getData().getId(), UserTokenKind.LINK);
-
-        if (result == null) {
-            return new ErrorDataResult<List<UserToken>>(Messages.tokenNotFound);
-        }
-
-        return new SuccessDataResult<List<UserToken>>(result, Messages.tokenFound);
+    public void releaseLoginLink(String linkToken) {
+        userTokenDao.deleteLink(TokenHashes.sha256Hex(linkToken));
     }
 
     @Override

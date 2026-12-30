@@ -1,5 +1,7 @@
 package com.weblab.rplace.weblab.rplace;
 
+import com.weblab.rplace.weblab.rplace.business.abstracts.UserTokenService;
+import com.weblab.rplace.weblab.rplace.business.concretes.UserTokenManager;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.SuccessResult;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +18,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -26,9 +30,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * The hourly limits of login mails (5 to an address, PLACE_LOGIN_LINKS_PER_IP_PER_HOUR from a
@@ -50,6 +57,9 @@ class LoginLinkLimitTests {
 	private JdbcTemplate database;
 
 	@Autowired
+	private UserTokenService userTokens;
+
+	@Autowired
 	private TestClock clock;
 
 	@MockitoBean
@@ -68,6 +78,40 @@ class LoginLinkLimitTests {
 	@Test
 	void twentyRequestsAtOnceMailNoMoreThanTheSettingFromOneNetwork() throws Exception {
 		assertThat(mailsOfRequestsAtOnce(i -> "ayni.ag" + i + "@std.yildiz.edu.tr", i -> "203.0.113.70")).isEqualTo(7);
+	}
+
+	@Test
+	void aLinkWhoseMailBrokeOffDoesNotCount() throws Exception {
+		String address = "yarida.kaldi@std.yildiz.edu.tr";
+		when(email.sendLoginLink(anyString(), anyString())).thenThrow(new IllegalStateException("mail broke off"));
+
+		for (int i = 0; i < 6; i++) {
+			askForALink(address, "203.0.113.71").andExpect(status().isInternalServerError());
+		}
+
+		assertThat(links(address)).isZero();
+	}
+
+	// The process died between the row and the mail: nobody takes the row back.
+	@Test
+	void aLinkThatWasNeverMailedStopsCountingAfterAnHour() throws Exception {
+		String address = "surec.oldu@std.yildiz.edu.tr";
+		when(email.sendLoginLink(anyString(), anyString())).thenReturn(new SuccessResult());
+		for (int i = 0; i < 5; i++) {
+			assertThat(userTokens.reserveLoginLink(address, "203.0.113.72", "gitmeyen-" + i).isSuccess()).isTrue();
+		}
+
+		askForALink(address, "203.0.113.72").andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("rate_limited"));
+
+		clock.advance(Duration.ofMinutes(61));
+		askForALink(address, "203.0.113.72").andExpect(status().isOk());
+	}
+
+	@Test
+	void aLimitThatIsNotPositiveStopsTheStart() {
+		assertThatThrownBy(() -> new UserTokenManager(null, null, null, Clock.systemUTC(), 0))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("PLACE_LOGIN_LINKS_PER_IP_PER_HOUR");
 	}
 
 	/**

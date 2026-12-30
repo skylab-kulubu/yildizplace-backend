@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -25,9 +26,20 @@ public interface UserTokenDao extends JpaRepository<UserToken, Integer>{
 
     List<UserToken> findAllByUserIp(String userIp);
 
-    List<UserToken> findAllByCreatedAtBetweenAndUserIpAndKind(Date startDate, Date endDate, String userIp, UserTokenKind kind);
+    long countByKindAndUserIpAndCreatedAtAfter(UserTokenKind kind, String userIp, Date createdAfter);
 
-    List<UserToken> findAllByCreatedAtBetweenAndUserIdAndKind(Date startDate, Date endDate, int userId, UserTokenKind kind);
+    long countByKindAndUserIdAndCreatedAtAfter(UserTokenKind kind, int userId, Date createdAfter);
+
+    // Until the caller's transaction ends, on every copy of the application: whoever counts the links
+    // of this network (scope 1) or address (scope 2) next waits, and then sees the row written here.
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(nativeQuery = true, value = "SELECT CAST(pg_advisory_xact_lock(:scope, hashtext(:value)) AS text)")
+    String lockLoginLinks(int scope, String value);
+
+    @Transactional
+    @Modifying
+    @Query("DELETE FROM UserToken t WHERE t.tokenHash = :tokenHash AND t.kind = com.weblab.rplace.weblab.rplace.entities.UserTokenKind.LINK")
+    int deleteLink(String tokenHash);
 
     // Marks an unexpired login link used in one statement and returns 1 if it logs in. A single-use
     // link must also be unused, so it logs in at most once even when it is opened twice at the same
