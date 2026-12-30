@@ -38,6 +38,10 @@ public class PixelLog {
     @Column(name = "placed_at")
     private Date placedAt;
 
+    // Written by bringing an area back, not by placing a pixel; the user is the admin who did it.
+    @Column(name = "restored", nullable = false)
+    private boolean restored;
+
 
 
 }

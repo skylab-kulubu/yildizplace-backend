@@ -79,6 +79,9 @@ public final class ErrorCodes {
     /** A moderator cannot ban themselves. */
     public static final String CANNOT_BAN_SELF = "cannot_ban_self";
 
+    /** Only an admin can ban someone who is logged in as an admin. */
+    public static final String CANNOT_BAN_ADMIN = "cannot_ban_admin";
+
     /** The person is banned already. */
     public static final String USER_ALREADY_BANNED = "user_already_banned";
 
