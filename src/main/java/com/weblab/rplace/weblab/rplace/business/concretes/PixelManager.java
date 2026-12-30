@@ -1,15 +1,18 @@
 package com.weblab.rplace.weblab.rplace.business.concretes;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import com.weblab.rplace.weblab.rplace.business.abstracts.*;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
-import com.weblab.rplace.weblab.rplace.entities.PixelLog;
 import com.weblab.rplace.weblab.rplace.entities.Role;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.dtos.FillDto;
@@ -17,7 +20,6 @@ import com.weblab.rplace.weblab.rplace.entities.dtos.PixelDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.ProtectedPixelRequestDto;
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.SneakyThrows;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +34,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class PixelManager implements PixelService {
 
 	private static final Logger log = LoggerFactory.getLogger(PixelManager.class);
+
+	// A longer range of getPixelsBetweenDates is answered with the whole canvas.
+	private static final Duration LONGEST_LOG_RANGE = Duration.ofHours(24);
+
+	// Cells one transaction of bringBackPreviousPixels locks, at most (one column at least).
+	private static final int CELLS_BROUGHT_BACK_AT_ONCE = 1000;
 
 	private final PixelDao pixelDao;
 
@@ -290,29 +298,25 @@ public class PixelManager implements PixelService {
 
 	}
 
-	@SneakyThrows
 	@Override
 	public DataResult<List<PixelDto>> getPixelsBetweenDates(long unixStartDate, long unixEndDate) {
-		var result = pixelLogService.getPixelLogsBetweenDates(unixStartDate, unixEndDate);
-		Date startDate = new Date(unixStartDate * 1000);
-		Date endDate = new Date(unixEndDate * 1000);
+		// Far-off times are all the same to the log, and do not fit a date.
+		long latest = System.currentTimeMillis() / 1000 + 60;
+		long start = Math.clamp(unixStartDate, 0L, latest);
+		long end = Math.clamp(unixEndDate, 0L, latest);
+		Date startDate = new Date(start * 1000);
+		Date endDate = new Date(end * 1000);
 
-		if (!result.isSuccess()){
-			return ErrorDataResult.withCode(Messages.getPixelsUnsuccessful, result.getCode());
+		// After a long absence the whole canvas says the same as the log, without reading it.
+		List<PixelDto> cells = end - start > LONGEST_LOG_RANGE.toSeconds()
+				? pixelDao.findAllCells()
+				: pixelDao.findChangedBetween(startDate, endDate);
+
+		if (cells.isEmpty()) {
+			return ErrorDataResult.withCode(Messages.getPixelsUnsuccessful, ErrorCodes.NO_PIXELS_FOUND);
 		}
 
-		List<PixelDto> pixelDtos = new ArrayList<>();
-		for (PixelLog pixelLog : result.getData()) {
-			var pixel = PixelDto.builder()
-					.x(pixelLog.getPixel().getX())
-					.y(pixelLog.getPixel().getY())
-					.color(pixelLog.getPixel().getColor())
-					.build();
-
-			pixelDtos.add(pixel);
-		}
-
-		return new SuccessDataResult<List<PixelDto>>(pixelDtos, Messages.pixelSuccessfullyBrought + " Başlangıç: " + startDate + " Bitiş: " + endDate);
+		return new SuccessDataResult<List<PixelDto>>(cells, Messages.pixelSuccessfullyBrought + " Başlangıç: " + startDate + " Bitiş: " + endDate);
 
 	}
 
@@ -338,18 +342,62 @@ public class PixelManager implements PixelService {
 	}
 
 	@Override
-	public DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress) {
+	public DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress, Consumer<FillDto> onRestored) {
 
 		if (fillDto.getStartX() > fillDto.getEndX() || fillDto.getStartY() > fillDto.getEndY()) {
 			return ErrorDataResult.withCode(Messages.fillAreaMustBeCorrect, ErrorCodes.FILL_AREA_INVALID);
 		}
 
-		pixelDao.bringBackPreviousPixels(fillDto.getStartX(), fillDto.getEndX(), fillDto.getStartY(), fillDto.getEndY());
+		var adminResult = userService.getAuthenticatedUser();
+		if (!adminResult.isSuccess()) {
+			return ErrorDataResult.withCode(adminResult.getMessage(), adminResult.getCode());
+		}
+		int adminId = adminResult.getData().getId();
+
+		// Before the first part: what is done stays done if a later part fails.
 		audit.record("canvas_bring_back", area(fillDto), null);
+
+		int startX = Math.max(fillDto.getStartX(), 0);
+		int endX = Math.min(fillDto.getEndX(), Integer.parseInt(canvasMaxPixelX));
+		int startY = Math.max(fillDto.getStartY(), 0);
+		int endY = Math.min(fillDto.getEndY(), Integer.parseInt(canvasMaxPixelY));
+		int columns = Math.max(1, CELLS_BROUGHT_BACK_AT_ONCE / Math.max(1, endY - startY + 1));
+		for (int x = startX; x <= endX; x += columns) {
+			var restored = pixelDao.bringBackPreviousPixels(x, Math.min(x + columns - 1, endX), startY, endY, adminId, ipAddress);
+			areasOfOneColour(restored).forEach(onRestored);
+		}
 
 		return new SuccessDataResult<>(null,Messages.bringBackPreviousPixelsSuccessfullyExecuted);
 
 
+	}
+
+	// The cells (column by column) as few areas of one colour, the only thing /topic/fill can say: runs down
+	// a column first, then the same run in the next column joins it.
+	private static List<FillDto> areasOfOneColour(List<PixelDao.RestoredCell> cells) {
+		List<FillDto> runs = new ArrayList<>();
+		for (var cell : cells) {
+			FillDto last = runs.isEmpty() ? null : runs.getLast();
+			if (last != null && last.getStartX() == cell.getX() && last.getEndY() == cell.getY() - 1 && last.getColor().equals(cell.getColor())) {
+				last.setEndY(cell.getY());
+			} else {
+				runs.add(new FillDto(cell.getX(), cell.getY(), cell.getX(), cell.getY(), cell.getColor(), null));
+			}
+		}
+
+		List<FillDto> areas = new ArrayList<>();
+		Map<String, FillDto> latestByRows = new HashMap<>();
+		for (FillDto run : runs) {
+			String rows = run.getStartY() + "-" + run.getEndY() + " " + run.getColor();
+			FillDto left = latestByRows.get(rows);
+			if (left != null && left.getEndX() == run.getStartX() - 1) {
+				left.setEndX(run.getStartX());
+			} else {
+				latestByRows.put(rows, run);
+				areas.add(run);
+			}
+		}
+		return areas;
 	}
 
 	@Override

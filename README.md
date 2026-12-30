@@ -211,7 +211,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 | `GET /api/auth/eskylab/callback` | herkese açık | Keycloak dönüşü |
 | `POST /api/auth/eskylab/logout` | izinli köken | Place ve e-skylab oturumunu kapatır |
 | `GET /api/pixels/getColors` | herkese açık | İzinli renkler |
-| `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıktaki pikseller |
+| `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıkta değişen hücreler (geri getirilenler dahil), şimdiki renkleriyle; her hücre bir kez. 24 saatten uzun aralıkta kayıtlara bakılmaz, tuvalin bütün hücreleri döner: kopup dönen istemci için sonuç aynıdır, yanıt hiçbir aralıkta tuvalden büyük olmaz |
 | `GET /api/pixels/getUnixTime` | herkese açık | Sunucu saati |
 | `POST /api/userTokens/extendToken` | kullanıcı | Turnstile doğrulamasıyla 90 saniyelik piksel penceresi açar |
 | `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir, veritabanında denetlenir: aynı anda gelen iki istekten yalnız biri geçer; reddedilen piksel beklemeyi başlatmaz; yetkili oturum beklemez) |
@@ -230,7 +230,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 RabbitMQ ya da başka bir mesaj kuyruğu yoktur. Tek olay kanalı tuval soketidir:
 
 - Uç: `/rplace` (SockJS üzerinden STOMP), yalnız izinli kökenlerden.
-- Sunucu yayınları: `/topic/pixels` (kabul edilen her piksel) ve `/topic/fill` (doldurma ve geri getirme). İstemci yalnız abone olur; gönderdiği her `SEND` reddedilir (aşağıda "Oturum değerleri ve çerezler").
+- Sunucu yayınları: `/topic/pixels` (kabul edilen her piksel) ve `/topic/fill` (tek renkli alan: doldurma; geri getirmede gerçekten değişen hücreler, eski renkleriyle ve olabildiğince büyük parçalarla). İstemci yalnız abone olur; gönderdiği her `SEND` reddedilir (aşağıda "Oturum değerleri ve çerezler").
 
 ## Yerel geliştirme
 
@@ -307,7 +307,7 @@ Her ret `{"success":false,"message":"...","code":"..."}` gövdesi ve koda uyan H
 |---|---|
 | `400` | `color_invalid`, `pixel_outside_canvas`, `pixel_request_invalid` (hücre numarası eskimiş ya da bozuk), `turnstile_failed`, `turnstile_expired`, `turnstile_mismatch` (üçünde de Turnstile yeniden çözülür), `fill_area_invalid`, `final_pixels_invalid`, `cannot_ban_self`, `whitelist_lifecycle_invalid` |
 | `401` | `session_not_found`, `session_ended` |
-| `403` | `banned`, `school_mail_required`, `other_origin` |
+| `403` | `banned`, `school_mail_required`, `other_origin`, `cannot_ban_admin` (oturumu açık bir yöneticiyi yalnız başka bir yönetici yasaklar) |
 | `404` | `user_not_found`, `token_not_found`, `pixel_not_found`, `final_pixel_not_found`, `whitelist_entry_not_found`, `user_not_banned` ve `ip_not_banned` (yasak kaldırırken) |
 | `409` | `user_already_banned`, `ip_already_banned`, `whitelist_restore_conflict` |
 | `429` | `pixel_cooldown` (iki piksel arasında 3 saniye) |
@@ -398,6 +398,7 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
                         GROUP BY lower(school_mail) HAVING count(*) > 1) t;
   ```
 - **`V3`, Flyway'den önceki veritabanını yenisiyle eşitler:** `authorities.role` denetimini (`CHECK`) kodun rol listesine getirir, büyük harfle kayıtlı okul adreslerini küçük harfe çevirir. Satır silmez; yeni veritabanında bir şey değiştirmez. Listede olmayan bir rol varsa durur ve uygulama açılmaz.
+- **`V4`, `V5`, piksel kayıtları:** `pixel_logs.restored` sütunu (geri getirmenin yazdığı kayıt) ve iki indeks. İndeksler yazmayı durdurmadan kurulur (`CREATE INDEX CONCURRENTLY`); bunun için `V5` işlem dışında koşar ve Flyway kilidi açık bir işlemle değil oturumla tutar (`spring.flyway.postgresql.transactional-lock=false`). Kurulum, o an açık olan işlemlerin (ör. süren bir yedek) bitmesini bekler. Açılış yarıda kesilirse sonraki açılış yarım indeksi silip yeniden kurar. `V5` hata verip `flyway_schema_history`'ye başarısız yazıldıysa uygulama açılmaz: nedeni giderilince o satır silinir (`DELETE FROM flyway_schema_history WHERE version = '5' AND NOT success`) ve uygulama yeniden açılır.
 - Birden çok kopya aynı anda açılabilir: Flyway veritabanında kilit alır, göçü biri koşar, öteki bekler.
 - Yayımlanmış bir göç dosyası değiştirilmez, yenisi eklenir. Dağıtımda eski ve yeni sürüm bir süre aynı veritabanını kullandığı için bir göç önce ekler; eski sürümün kullandığı sütunu ancak sonraki bir yayın kaldırır.
 
@@ -446,6 +447,7 @@ Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client ro
 - Diğer her oturum `ROLE_USER`'dır ve uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), yetkili oturumlardan önceki sürümlerde açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
 - Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin (3 saniye) atlanması oturumun rolüne bakar.
 - Alan doldurma ve geri getirme de denetim kaydına yazılır (`canvas_fill`, `canvas_bring_back`; alan ve renk).
+- Geri getirme (`bringBackPixels`) alandaki her hücrenin son yerleştirmesini geri alır: hücre ondan önceki rengine, öncesi yoksa beyaza döner; hiç piksel konmamış hücreye dokunulmaz. Değişen her hücre için yapan yöneticiyle bir kayıt yazılır (`pixel_logs.restored`); bu kayıt yerleştirme sayılmaz. Bu yüzden arka arkaya istenirse bir kez geri alır, sonraki bir geri getirme de daha önce geri alınmış rengi getirmez. İş en çok 1000 hücrelik kısa işlemlerle yürür, piksel koyanlar alanın tamamını beklemez; yarıda kalırsa aynı istek yeniden gönderilir.
 - `place:moderator` kişileri ve pikselleri yönetir: yasaklar, denetim kaydı, piksel kayıtları ("bu pikseli kim koydu"), oturum kayıtları, whitelist, beklemesiz piksel. `place:admin` bunların hepsini ve tuvalin genelini değiştiren işleri yapar: alan doldurma (`fill`), alanı geri getirme (`bringBackPixels`), final resmi yükleme.
 
 #### Final resim
@@ -506,11 +508,12 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
 | `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
 | `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı, aynı anda gelen isteklerde de |
+| `BringBackPixelsTests` | Alanı geri getirme: ikinci kez istenince geri alınmış rengin gelmemesi, yayınlanan renkler, parça parça işlemler, hücrenin geçmişi; aralıktaki pikseller (her hücre bir kez, uzun aralıkta bütün tuval) |
 | `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
-| `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
-| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
+| `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı; moderatörün oturumu açık yöneticiyi yasaklayamadığı |
+| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi, yarıda kesilmiş indeks kurulumunun yeniden yapılması |
 | `FirstLoginTests` | Aynı kişinin aynı anda iki ilk girişinin tek hesap açtığı |
 | `MaintenanceTests` | Bakım işi |
 | `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |

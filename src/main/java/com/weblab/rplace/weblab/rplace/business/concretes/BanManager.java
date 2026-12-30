@@ -6,13 +6,18 @@ import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.BannedIpDao;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.BannedUserDao;
+import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserTokenDao;
 import com.weblab.rplace.weblab.rplace.entities.BannedIp;
 import com.weblab.rplace.weblab.rplace.entities.BannedUser;
 import com.weblab.rplace.weblab.rplace.entities.ModerationAuditEntry;
+import com.weblab.rplace.weblab.rplace.entities.Role;
 import com.weblab.rplace.weblab.rplace.entities.User;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.Date;
 import java.util.List;
 
@@ -27,11 +32,18 @@ public class BanManager implements BanService {
 
     private final ModerationAudit audit;
 
-    public BanManager(BannedIpDao bannedIpDao, BannedUserDao bannedUserDao, UserService userService, ModerationAudit audit) {
+    private final UserTokenDao userTokenDao;
+
+    private final Clock clock;
+
+    public BanManager(BannedIpDao bannedIpDao, BannedUserDao bannedUserDao, UserService userService, ModerationAudit audit,
+                      UserTokenDao userTokenDao, Clock clock) {
         this.bannedIpDao = bannedIpDao;
         this.bannedUserDao = bannedUserDao;
         this.userService = userService;
         this.audit = audit;
+        this.userTokenDao = userTokenDao;
+        this.clock = clock;
     }
 
     @Override
@@ -121,6 +133,12 @@ public class BanManager implements BanService {
             return userToBanResult;
         }
 
+        // Place knows an admin only by a live session with that role: the role itself is Keycloak's.
+        if (!isAdmin(SecurityContextHolder.getContext().getAuthentication())
+                && userTokenDao.existsByUserIdAndRoleAndExpiresAtAfter(userToBanResult.getData().getId(), Role.ROLE_ADMIN, clock.instant())) {
+            return new ErrorResult(Messages.cannotBanAdmin, ErrorCodes.CANNOT_BAN_ADMIN);
+        }
+
         BannedUser bannedUser = BannedUser.builder()
                 .bannedUser(userToBanResult.getData())
                 .bannedAt(new Date())
@@ -131,6 +149,11 @@ public class BanManager implements BanService {
         bannedUserDao.save(bannedUser);
         audit.record(ModerationAuditEntry.BAN_USER, schoolMail, reason);
         return new SuccessResult(Messages.userBanSuccess);
+    }
+
+    private static boolean isAdmin(Authentication auth) {
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(granted -> Role.ROLE_ADMIN.getAuthority().equals(granted.getAuthority()));
     }
 
     private boolean CheckIfUserAlreadyBanned(String schoolMail) {

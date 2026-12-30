@@ -103,12 +103,9 @@ public class PixelController {
     public ResponseEntity<Result> bringBackPixels(@RequestBody FillDto fillDto, HttpServletRequest request) {
         String ipAddress = clientIp.of(request);
 
-        var result = pixelService.bringBackPreviousPixels(fillDto, ipAddress);
-        if (result.isSuccess()){
-            messagingTemplate.convertAndSend("/topic/fill",fillDto);
-        }
-
-        return Answers.of(result);
+        // Open canvases are shown the colours that were written, not the request.
+        return Answers.of(pixelService.bringBackPreviousPixels(fillDto, ipAddress,
+                area -> messagingTemplate.convertAndSend("/topic/fill", area)));
     }
 
     @GetMapping("/getUnixTime")
