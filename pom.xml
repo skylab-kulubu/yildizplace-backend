@@ -67,6 +67,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
+		<!-- The starter brings it for the run only; JavaMailSenderManager reads its SMTP answer codes -->
+		<dependency>
+			<groupId>org.eclipse.angus</groupId>
+			<artifactId>angus-mail</artifactId>
+		</dependency>
 		<!-- Counters (mail sends) on the management port's /actuator/prometheus; never on the API port -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

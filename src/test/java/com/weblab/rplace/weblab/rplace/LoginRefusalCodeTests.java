@@ -81,13 +81,17 @@ class LoginRefusalCodeTests {
 	}
 
 	@Test
-	void theHundredFirstLinkFromOneNetworkInAnHourIsRateLimited() throws Exception {
-		// A hundred links already asked from this address in the last hour, by other people.
+	void aNetworkWithAThousandLinksInAnHourIsRateLimited() throws Exception {
+		// Asked from this address in the last hour, by other people (PLACE_LOGIN_LINKS_PER_IP_PER_HOUR's default),
+		// but not in the last 10 minutes, which have a lower limit for everybody together.
 		int someone = database.queryForObject("INSERT INTO users (school_mail) VALUES ('ag.sinir.diger@std.yildiz.edu.tr') RETURNING id", Integer.class);
-		for (int i = 0; i < 100; i++) {
-			database.update("INSERT INTO user_tokens (user_id, token_hash, is_used, created_at, user_ip, kind) VALUES (?, ?, false, ?, '198.51.100.7', 'LINK')",
-					someone, "ag-sinir-" + i, new Timestamp(System.currentTimeMillis() - 60_000));
-		}
+		database.update("INSERT INTO user_tokens (user_id, token_hash, is_used, created_at, user_ip, kind) "
+						+ "SELECT ?, 'ag-sinir-' || n, false, ?, '198.51.100.7', 'LINK' FROM generate_series(1, 999) n",
+				someone, new Timestamp(System.currentTimeMillis() - 30 * 60_000));
+		mockMvc.perform(post("/api/users/register").with(TraefikProxy.forwarding("198.51.100.7"))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"schoolMail\":\"ag.sinir.son@std.yildiz.edu.tr\"}"))
+				.andExpect(status().isOk());
 
 		mockMvc.perform(post("/api/users/register").with(TraefikProxy.forwarding("198.51.100.7"))
 						.contentType(MediaType.APPLICATION_JSON)

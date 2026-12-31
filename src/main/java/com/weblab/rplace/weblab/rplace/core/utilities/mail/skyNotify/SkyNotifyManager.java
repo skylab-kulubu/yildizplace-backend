@@ -6,6 +6,7 @@ import com.weblab.rplace.weblab.rplace.core.observability.RequestIdFilter;
 import com.weblab.rplace.weblab.rplace.core.security.eskylab.EskylabClient;
 import com.weblab.rplace.weblab.rplace.core.security.eskylab.EskylabLoginException;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.javaMailSender.JavaMailSenderManager;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorCodes;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.ErrorResult;
@@ -21,6 +22,8 @@ import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.ConnectException;
+import java.net.http.HttpConnectTimeoutException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -117,18 +120,21 @@ public class SkyNotifyManager implements EmailService {
                 "erase_after_send", true);
         // The same on both tries: a mail SkyNotify took without us hearing its answer is not queued twice.
         String idempotencyKey = "place:login-link:" + UUID.randomUUID() + ":v1";
+        // Of the first try; a refusal of the second does not say what became of it.
+        boolean mayHaveBeenTaken = false;
         try {
             Map<?, ?> answer;
             try {
                 answer = post(mail, idempotencyKey);
-            } catch (RestClientException e) {
-                answer = post(mail, idempotencyKey);
-            } catch (NotTaken e) {
-                if (e.status == 401) {
-                    token = null;
-                } else if (e.status < 500) {
-                    throw e;
+            } catch (RestClientException | NotTaken e) {
+                if (e instanceof NotTaken refusal) {
+                    if (refusal.status == 401) {
+                        token = null;
+                    } else if (refusal.status < 500) {
+                        throw e;
+                    }
                 }
+                mayHaveBeenTaken = mayHaveBeenTaken(e);
                 answer = post(mail, idempotencyKey);
             }
             if (answer == null || !Boolean.TRUE.equals(answer.get("erase_after_send"))) {
@@ -140,8 +146,19 @@ public class SkyNotifyManager implements EmailService {
             failed.increment();
             log.error("Mail \"{}\" could not be sent ({} failures since start): {}",
                     LOGIN_LINK_TEMPLATE, (long) failed.count(), reason(e));
-            return new ErrorResult(Messages.emailNotSent, ErrorCodes.MAIL_NOT_SENT);
+            return mayHaveBeenTaken || mayHaveBeenTaken(e)
+                    ? new MailMayArriveResult() : new ErrorResult(Messages.emailNotSent, ErrorCodes.MAIL_NOT_SENT);
         }
+    }
+
+    // No answer to a request that went out. 500 and 503 are SkyNotify's own no; another 5xx is a proxy
+    // that lost the answer (502, 504). Without a connection, or without a token, nothing went out.
+    private static boolean mayHaveBeenTaken(Exception e) {
+        if (e instanceof NotTaken refusal) {
+            return refusal.status > 500 && refusal.status != 503;
+        }
+        return e instanceof RestClientException
+                && !(e.getCause() instanceof ConnectException || e.getCause() instanceof HttpConnectTimeoutException);
     }
 
     private Map<?, ?> post(Map<String, Object> mail, String idempotencyKey) throws EskylabLoginException {

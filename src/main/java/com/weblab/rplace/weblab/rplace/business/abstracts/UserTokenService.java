@@ -6,7 +6,6 @@ import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.dtos.TokenExtendRequestDto;
 import com.weblab.rplace.weblab.rplace.entities.dtos.TokenExtendResponseDto;
 
-import java.util.Date;
 import java.util.List;
 
 public interface UserTokenService {
@@ -25,9 +24,15 @@ public interface UserTokenService {
     // Ends the session with this value; login links and unknown values are left alone.
     Result endSession(String sessionToken);
 
-    DataResult<List<UserToken>> getLoginLinksBetweenDatesByIp(Date startDate, Date endDate , String ipAddress);
+    // Writes the row of a login link that is about to be mailed, or refuses it with RATE_LIMITED: at most 5
+    // an hour to one address, PLACE_LOGIN_LINKS_PER_IP_PER_HOUR from one network, and
+    // PLACE_LOGIN_LINKS_PER_TEN_MINUTES and PLACE_LOGIN_LINKS_PER_DAY from everybody together, also for
+    // requests that arrive at the same moment. A row whose mail never went (the process died) counts until
+    // these times are over.
+    Result reserveLoginLink(String schoolMail, String ipAddress, String linkToken);
 
-    DataResult<List<UserToken>> getLoginLinksBetweenDatesBySchoolMail(Date startDate, Date endDate , String schoolMail);
+    // The mail certainly did not go: the link is gone and no longer counts.
+    void releaseLoginLink(String linkToken);
 
     DataResult<TokenExtendResponseDto> extendToken(TokenExtendRequestDto tokenVerifyRequestDto);
 
