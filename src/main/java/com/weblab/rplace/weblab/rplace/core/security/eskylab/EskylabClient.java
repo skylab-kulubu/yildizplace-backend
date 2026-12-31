@@ -12,6 +12,8 @@ import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
+import com.nimbusds.oauth2.sdk.AuthorizationGrant;
+import com.nimbusds.oauth2.sdk.ClientCredentialsGrant;
 import com.nimbusds.oauth2.sdk.GeneralException;
 import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.oauth2.sdk.ResponseType;
@@ -26,6 +28,7 @@ import com.nimbusds.oauth2.sdk.id.Issuer;
 import com.nimbusds.oauth2.sdk.id.State;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
+import com.nimbusds.oauth2.sdk.token.AccessToken;
 import com.nimbusds.openid.connect.sdk.AuthenticationRequest;
 import com.nimbusds.openid.connect.sdk.LogoutRequest;
 import com.nimbusds.openid.connect.sdk.Nonce;
@@ -55,8 +58,8 @@ import java.util.stream.Collectors;
  * endpoints come from its discovery document, read once and kept; its signing keys
  * are cached and read again when an unknown key shows up. The code is redeemed here
  * and the ID token is checked here; its checked claims go out, and the ID token
- * itself only to be kept as the session's logout hint. Access and refresh tokens
- * never leave this class.
+ * itself only to be kept as the session's logout hint. A person's access and refresh
+ * tokens never leave this class; serviceToken gives out Place's own.
  */
 @Component
 public class EskylabClient {
@@ -165,10 +168,34 @@ public class EskylabClient {
     public SignedIn redeem(String code, CodeVerifier codeVerifier, Nonce nonce) throws EskylabLoginException {
         Discovered keycloak = discover();
 
+        TokenResponse response = requestTokens(keycloak, clientId, clientSecret,
+                new AuthorizationCodeGrant(new AuthorizationCode(code), URI.create(redirectUri), codeVerifier));
+
+        JWT idToken = ((OIDCTokenResponse) response.toSuccessResponse()).getOIDCTokens().getIDToken();
+        if (idToken == null) {
+            throw new EskylabLoginException("token endpoint answer has no ID token");
+        }
+        try {
+            return new SignedIn(keycloak.idTokenValidator().validate(idToken, nonce), idToken.serialize());
+        } catch (BadJOSEException | JOSEException e) {
+            throw new EskylabLoginException("ID token rejected: " + e.getMessage());
+        }
+    }
+
+    /**
+     * An access token of a service account (client credentials grant), with which Place
+     * itself calls another e-skylab service. No person is behind it.
+     */
+    public AccessToken serviceToken(String serviceClientId, String serviceClientSecret) throws EskylabLoginException {
+        return requestTokens(discover(), serviceClientId, serviceClientSecret, new ClientCredentialsGrant())
+                .toSuccessResponse().getTokens().getAccessToken();
+    }
+
+    private TokenResponse requestTokens(Discovered keycloak, String id, String secret, AuthorizationGrant grant) throws EskylabLoginException {
         HTTPRequest request = new TokenRequest(
                 keycloak.metadata().getTokenEndpointURI(),
-                new ClientSecretBasic(new ClientID(clientId), new Secret(clientSecret)),
-                new AuthorizationCodeGrant(new AuthorizationCode(code), URI.create(redirectUri), codeVerifier))
+                new ClientSecretBasic(new ClientID(id), new Secret(secret)),
+                grant)
                 .toHTTPRequest();
         request.setConnectTimeout(TIMEOUT_MILLIS);
         request.setReadTimeout(TIMEOUT_MILLIS);
@@ -186,19 +213,10 @@ public class EskylabClient {
         }
         if (!response.indicatesSuccess()) {
             var error = response.toErrorResponse().getErrorObject();
-            throw new EskylabLoginException("token endpoint refused the code: " + error.getCode() + " (HTTP " + error.getHTTPStatusCode() + ")",
+            throw new EskylabLoginException("token endpoint refused the " + grant.getType().getValue() + " grant: " + error.getCode() + " (HTTP " + error.getHTTPStatusCode() + ")",
                     error.getHTTPStatusCode() >= 500 ? EskylabLoginException.LOGIN_PROVIDER_UNAVAILABLE : EskylabLoginException.ERROR);
         }
-
-        JWT idToken = ((OIDCTokenResponse) response.toSuccessResponse()).getOIDCTokens().getIDToken();
-        if (idToken == null) {
-            throw new EskylabLoginException("token endpoint answer has no ID token");
-        }
-        try {
-            return new SignedIn(keycloak.idTokenValidator().validate(idToken, nonce), idToken.serialize());
-        } catch (BadJOSEException | JOSEException e) {
-            throw new EskylabLoginException("ID token rejected: " + e.getMessage());
-        }
+        return response;
     }
 
     /**
@@ -220,15 +238,13 @@ public class EskylabClient {
 
     private Discovered discover() throws EskylabLoginException {
         Discovered known = discovered;
-        if (known != null) {
-            return known;
+        if (known == null) {
+            // Without a lock: requests that come before it is known each read it, which is harmless.
+            // Behind a lock they would wait out a silent Keycloak's time limit one after the other.
+            known = fetchDiscovery();
+            discovered = known;
         }
-        synchronized (this) {
-            if (discovered == null) {
-                discovered = fetchDiscovery();
-            }
-            return discovered;
-        }
+        return known;
     }
 
     private Discovered fetchDiscovery() throws EskylabLoginException {
