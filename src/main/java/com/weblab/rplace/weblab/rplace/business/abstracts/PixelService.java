@@ -1,6 +1,7 @@
 package com.weblab.rplace.weblab.rplace.business.abstracts;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.weblab.rplace.weblab.rplace.core.utilities.results.DataResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.Result;
@@ -24,7 +25,9 @@ public interface PixelService  {
 
 	DataResult<FillDto> fill(FillDto fillDto, String ipAddress);
 
-	DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress);
+	// In parts, each in a short transaction of its own; onRestored gets what a part changed, as
+	// one-coloured areas, once it is written. Safe to ask for again if it breaks off.
+	DataResult<FillDto> bringBackPreviousPixels(FillDto fillDto, String ipAddress, Consumer<FillDto> onRestored);
 
 	DataResult<Pixel> addProtectedPixel(ProtectedPixelRequestDto protectedPixelRequestDto, String ipAddress);
 

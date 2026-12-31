@@ -1,5 +1,6 @@
 package com.weblab.rplace.weblab.rplace.dataAccess.abstracts;
 
+import com.weblab.rplace.weblab.rplace.entities.Role;
 import com.weblab.rplace.weblab.rplace.entities.UserToken;
 import com.weblab.rplace.weblab.rplace.entities.UserTokenKind;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -27,6 +28,8 @@ public interface UserTokenDao extends JpaRepository<UserToken, Integer>{
     List<UserToken> findAllByUserIp(String userIp);
 
     long countByKindAndCreatedAtAfter(UserTokenKind kind, Date createdAfter);
+
+    boolean existsByUserIdAndRoleAndExpiresAtAfter(int userId, Role role, Instant now);
 
     long countByKindAndUserIpAndCreatedAtAfter(UserTokenKind kind, String userIp, Date createdAfter);
 

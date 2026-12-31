@@ -55,6 +55,7 @@ public class Messages {
     public static String userUnbanSuccess = "Kullanıcının yasağı kaldırıldı!";
     public static String ipUnbanSuccess = "IP adresinin yasağı kaldırıldı!";
     public static String cannotBanYourself = "Kendinizi yasaklayamazsınız!";
+    public static String cannotBanAdmin = "Bir yöneticiyi yalnız başka bir yönetici yasaklayabilir!";
     public static String auditLogListed = "Moderasyon kayıtları listelendi!";
     public static String whitelistedMailsListed = "Whitelist kayıtları listelendi!";
     public static String whitelistedMailRevoked = "Whitelist kaydı iptal edildi!";
