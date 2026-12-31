@@ -72,7 +72,7 @@ class ConnectionsWhileWaitingTests {
 		doAnswer(invocation -> {
 			duringMail.set(connectionsInUse());
 			return invocation.callRealMethod();
-		}).when(email).sendMail(anyString(), anyString(), anyString());
+		}).when(email).sendLoginLink(anyString(), anyString());
 		when(turnstile.verifyToken(any())).thenAnswer(invocation -> {
 			duringTurnstile.set(connectionsInUse());
 			return true;

@@ -5,14 +5,12 @@ import com.weblab.rplace.weblab.rplace.business.abstracts.UserService;
 import com.weblab.rplace.weblab.rplace.business.abstracts.UserTokenService;
 import com.weblab.rplace.weblab.rplace.business.constants.Messages;
 import com.weblab.rplace.weblab.rplace.core.security.RandomTokens;
-import com.weblab.rplace.weblab.rplace.core.security.TokenHashes;
 import com.weblab.rplace.weblab.rplace.core.security.eskylab.Frontend;
 import com.weblab.rplace.weblab.rplace.core.utilities.mail.EmailService;
+import com.weblab.rplace.weblab.rplace.core.utilities.mail.MailMayArriveResult;
 import com.weblab.rplace.weblab.rplace.core.utilities.results.*;
 import com.weblab.rplace.weblab.rplace.dataAccess.abstracts.UserDao;
 import com.weblab.rplace.weblab.rplace.entities.User;
-import com.weblab.rplace.weblab.rplace.entities.UserToken;
-import com.weblab.rplace.weblab.rplace.entities.UserTokenKind;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.Authentication;
@@ -67,52 +65,29 @@ public class UserManager implements UserService, UserDetailsService {
             return new ErrorResult(Messages.ipBanned, ErrorCodes.BANNED);
         }
 
-        if(!CheckIfMaxTokenCountReachedByIp(ipAddress).isSuccess()){
-            return new ErrorResult(Messages.maxTokenCountReachedByIp, ErrorCodes.RATE_LIMITED);
-        }
-
-        if (!CheckIfMaxTokenCountReachedBySchoolMail(schoolMail).isSuccess()) {
-            return new ErrorResult(Messages.maxTokenCountReachedByUser, ErrorCodes.RATE_LIMITED);
-        }
-
         // Only the message: the ban record names the moderator who made it.
         if (banService.isUserBanned(schoolMail).isSuccess()) {
             return new ErrorResult(Messages.userIsBanned, ErrorCodes.BANNED);
         }
 
-
-        User user = findOrCreateUser(schoolMail);
-
         String token = RandomTokens.generate();
-        String link = frontend.loginLink(token);
 
-        String body= "<body style=\"margin:10px;padding:0 20px;font-family:Arial,sans-serif;background-color:#f8f8f8\">\n" +
-                "<div style=\"padding:0 20px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75);background-color:#fff\">\n" +
-                "<h1>SKY LAB YıldızPlace Katılım Bağlantısı</h1>\n" +
-                "<p>Aşağıdaki butona tıklayarak etkinliğimize katılabilir ve topluluğumuzun renkli dünyasına adım atabilirsiniz. Her birinizin katkısı bizim için önemli!</p>\n" +
-                "<a href=\""+link+"\" target=_blank style=\"display:inline-block;background-color:#fd4509;color:#fff;text-decoration:none;font-size:16px;margin-bottom:6px;padding:15px 30px;border:2px solid #000;box-shadow:8px 8px 0 rgba(0,0,0,.75)\">Katılmak için Tıkla</a>\n" +
-                "<p style=font-size:12px>Buton çalışmıyor ise bu <a href=\""+link+"\">link</a> üzerinden katılabilirsiniz. <br>Unutmayınız, link kişiye özeldir. <b>Kimseyle paylaşmayınız.</b></p>\n" +
-                "</div>\n" +
-                "</body>";
-        // No link row when the mail did not go: the hourly limits count only mailed links.
-        var mailResult = emailService.sendMail(schoolMail, "YıldızPlace Giriş Bağlantısı", body);
-        if (!mailResult.isSuccess()) {
-            return mailResult;
+        // The link takes its place in the limits before its mail goes: requests that arrive
+        // together cannot mail more than the limit. No lock and no connection is held during the mail.
+        var reserved = userTokenService.reserveLoginLink(schoolMail, ipAddress, token);
+        if (!reserved.isSuccess()) {
+            return reserved;
         }
 
-        UserToken userToken = new UserToken().builder()
-                .tokenHash(TokenHashes.sha256Hex(token))
-                .userId(user.getId())
-                .isUsed(false)
-                .createdAt(new Date())
-                .userIp(ipAddress)
-                .kind(UserTokenKind.LINK)
-                .build();
-
-        userTokenService.addToken(userToken);
-
-        return new SuccessResult(Messages.registrationSuccessful);
-
+        var mailResult = emailService.sendLoginLink(schoolMail, frontend.loginLink(token));
+        if (mailResult.isSuccess()) {
+            return new SuccessResult(Messages.registrationSuccessful);
+        }
+        // A mail that may still arrive keeps its link: it works, and it counts.
+        if (!(mailResult instanceof MailMayArriveResult)) {
+            userTokenService.releaseLoginLink(token);
+        }
+        return mailResult;
     }
 
     @Override
@@ -161,40 +136,6 @@ public class UserManager implements UserService, UserDetailsService {
             user = userDao.findBySchoolMail(schoolMail);
         }
         return user;
-    }
-
-    private Result CheckIfMaxTokenCountReachedBySchoolMail(String schoolMail) {
-        var maxTokenCountByUserPerHour = 5;
-
-        var result = userTokenService.getLoginLinksBetweenDatesBySchoolMail(new Date(System.currentTimeMillis() - 3600000),
-                new Date(), schoolMail);
-
-        if (result.getData() == null) {
-           return new SuccessDataResult<>();
-        }
-
-        if (result.getData().size() >= maxTokenCountByUserPerHour) {
-            return new ErrorResult(Messages.maxTokenCountReachedByUser);
-        } else {
-            return new SuccessResult();
-        }
-    }
-
-    private Result CheckIfMaxTokenCountReachedByIp(String ipAddress) {
-        var maxTokenCountByIpPerHour = 100;
-
-        var result = userTokenService.getLoginLinksBetweenDatesByIp(new Date(System.currentTimeMillis() - 3600000),
-                new Date(), ipAddress);
-
-        if (result.getData() == null) {
-            return new SuccessDataResult<>();
-        }
-
-        if (result.getData().size() >= maxTokenCountByIpPerHour) {
-            return new ErrorResult(Messages.maxTokenCountReachedByIp);
-        } else {
-            return new SuccessResult();
-        }
     }
 
     private boolean CheckIfSchoolMailCorrect(String schoolMail) {

@@ -119,7 +119,7 @@ YıldızPlace'e buradan erişebilirsiniz: [place.yildizskylab.com](https://place
 
 ## Platformdaki yeri
 
-YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan yalnız kimlik için Keycloak'ı (realm `e-skylab`) kullanır; core, SkyNotify ya da RabbitMQ ile konuşmaz.
+YıldızPlace bir etkinlik uygulamasıdır: SKY LAB platformuyla aynı sunucuda ama ayrı bir Dokploy projesinde çalışır, kendi veritabanını ve kendi sırlarını tutar ([ADR-0057](https://github.com/skylab-kulubu/e-skylab/blob/main/docs/adr/0057-event-apps-run-in-their-own-dokploy-project.md)). Platformdan kimlik için Keycloak'ı (realm `e-skylab`), `PLACE_MAIL_SENDER=skynotify` ise giriş maili için SkyNotify'ı kullanır; core ya da RabbitMQ ile konuşmaz.
 
 | Ad | Ne |
 |---|---|
@@ -134,6 +134,7 @@ flowchart LR
   API -->|OIDC code + PKCE| KC[e.yildizskylab.com<br/>Keycloak, realm e-skylab]
   API --> PG[(PostgreSQL 17)]
   API -->|SMTP| MAIL[Mail sunucusu]
+  API -.->|PLACE_MAIL_SENDER=skynotify| SN[SkyNotify]
   API -->|siteverify| TS[Cloudflare Turnstile]
 ```
 
@@ -172,7 +173,7 @@ src/main/java/com/weblab/rplace/weblab/rplace/
     ├── configs/            # Güvenlik, CORS, giriş modu, bakım zamanlaması, saat
     ├── security/           # Oturum filtresi, çerezler, istemci adresi, e-skylab (OIDC) istemcisi
     ├── retention/          # Günlük imha işi (ADR-0062)
-    └── utilities/          # Mail (SMTP), Turnstile, Result tipleri
+    └── utilities/          # Mail (SMTP ya da SkyNotify), Turnstile, Result tipleri
 src/main/resources/
 ├── application.properties      # Sır olmayan varsayılanlar
 └── application-dev.properties  # dev profili: localhost:3000 CORS
@@ -211,7 +212,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 | `GET /api/auth/eskylab/callback` | herkese açık | Keycloak dönüşü |
 | `POST /api/auth/eskylab/logout` | izinli köken | Place ve e-skylab oturumunu kapatır |
 | `GET /api/pixels/getColors` | herkese açık | İzinli renkler |
-| `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıktaki pikseller |
+| `GET /api/pixels/getPixelsBetweenDates` | herkese açık | Aralıkta değişen hücreler (geri getirilenler dahil), şimdiki renkleriyle; her hücre bir kez. 24 saatten uzun aralıkta kayıtlara bakılmaz, tuvalin bütün hücreleri döner: kopup dönen istemci için sonuç aynıdır, yanıt hiçbir aralıkta tuvalden büyük olmaz |
 | `GET /api/pixels/getUnixTime` | herkese açık | Sunucu saati |
 | `POST /api/userTokens/extendToken` | kullanıcı | Turnstile doğrulamasıyla 90 saniyelik piksel penceresi açar |
 | `POST /api/pixels/addProtectedPixel` | kullanıcı | Piksel koy (açık pencere, kişi başı 3 saniyede bir, veritabanında denetlenir: aynı anda gelen iki istekten yalnız biri geçer; reddedilen piksel beklemeyi başlatmaz; yetkili oturum beklemez) |
@@ -230,7 +231,7 @@ Erişim `SecurityConfig`'tedir. "Herkese açık" oturum istemez; "kullanıcı" h
 RabbitMQ ya da başka bir mesaj kuyruğu yoktur. Tek olay kanalı tuval soketidir:
 
 - Uç: `/rplace` (SockJS üzerinden STOMP), yalnız izinli kökenlerden.
-- Sunucu yayınları: `/topic/pixels` (kabul edilen her piksel) ve `/topic/fill` (doldurma ve geri getirme). İstemci yalnız abone olur; gönderdiği her `SEND` reddedilir (aşağıda "Oturum değerleri ve çerezler").
+- Sunucu yayınları: `/topic/pixels` (kabul edilen her piksel) ve `/topic/fill` (tek renkli alan: doldurma; geri getirmede gerçekten değişen hücreler, eski renkleriyle ve olabildiğince büyük parçalarla). İstemci yalnız abone olur; gönderdiği her `SEND` reddedilir (aşağıda "Oturum değerleri ve çerezler").
 
 ## Yerel geliştirme
 
@@ -260,9 +261,13 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `SPRING_DATASOURCE_URL` | evet | | `jdbc:postgresql://<sunucu>:5432/<veritabanı>` |
 | `SPRING_DATASOURCE_USERNAME` | evet | | Veritabanı rolü |
 | `SPRING_DATASOURCE_PASSWORD` | evet (sır) | | Veritabanı parolası |
-| `SPRING_MAIL_HOST` | evet | | SMTP sunucusu. Mailler yalnız SMTP ile gider |
-| `SPRING_MAIL_USERNAME` | evet | | SMTP kullanıcısı; giriş mailleri bu adresten gönderilir |
-| `SPRING_MAIL_PASSWORD` | evet (sır) | | SMTP parolası |
+| `PLACE_MAIL_SENDER` | hayır | `smtp` | Giriş mailini kim gönderir: `smtp` ya da `skynotify` ([Giriş mailini gönderen](#giriş-mailini-gönderen)). Başka bir değerde uygulama açılmaz |
+| `SKYNOTIFY_URL` | `skynotify` ise | | SkyNotify'ın adresi, `/v1` olmadan (`https://api.yildizskylab.com/api/skynotify`) |
+| `KEYCLOAK_SERVICE_CLIENT_ID` | hayır | `place-service` | Place'in SkyNotify'ı çağırdığı servis hesabının Keycloak istemcisi; giriş istemcisi `place` değildir |
+| `KEYCLOAK_SERVICE_CLIENT_SECRET` | `skynotify` ise (sır) | | O istemcinin sırrı. Dokploy'da yalnız OpenBao referansı |
+| `SPRING_MAIL_HOST` | `smtp` ise | | SMTP sunucusu |
+| `SPRING_MAIL_USERNAME` | `smtp` ise | | SMTP kullanıcısı; giriş mailleri bu adresten gönderilir |
+| `SPRING_MAIL_PASSWORD` | `smtp` ise (sır) | | SMTP parolası |
 | `SPRING_MAIL_PORT` | hayır | `587` | SMTP portu |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` | hayır | `true` | SMTP kimlik doğrulaması |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | hayır | `true` | STARTTLS. 465 portunda doğrudan TLS için `SPRING_MAIL_PROPERTIES_MAIL_SMTP_SSL_ENABLE=true` |
@@ -274,6 +279,9 @@ Bütün yapılandırma ortam değişkenlerinden okunur (Spring'in ortam değişk
 | `PLACE_LOGIN_MODE` | hayır | `mail` | Giriş yöntemi: `mail`, `eskylab` ya da `both` (aşağıya bakın). Başka bir değerde uygulama açılmaz |
 | `PLACE_LOGIN_LINK_TTL` | hayır | `1h` | Mailden gelen giriş bağlantısının geçerlilik süresi (`30m`, `1h` gibi) |
 | `PLACE_LOGIN_LINK_SINGLE_USE` | hayır | `false` | `true`: bağlantı yalnız bir kez giriş yapar. `false`: süresi dolana kadar yeniden giriş yapar (aşağıya bakın) |
+| `PLACE_LOGIN_LINKS_PER_IP_PER_HOUR` | hayır | `1000` | Bir ağdan (tek dış adres) saatte istenebilecek en çok giriş bağlantısı. Kampüs ağı dışarıya tek adresle çıkabilir: etkinlikteki herkes bu sayıya birlikte girer. Kişiyi asıl sınırlayan, adres başına saatte 5 bağlantıdır; o sabittir. Pozitif tam sayı değilse uygulama açılmaz |
+| `PLACE_LOGIN_LINKS_PER_TEN_MINUTES` | hayır | `200` | Herkese birlikte 10 dakikada gönderilebilecek en çok giriş bağlantısı. Mailler, platformun giriş kodlarının da çıktığı kutudan gider; bu sınır onların gecikmesini önler. 10 dakikada bundan çok kişinin gireceği bir etkinlikten önce yükseltin. Pozitif tam sayı değilse uygulama açılmaz |
+| `PLACE_LOGIN_LINKS_PER_DAY` | hayır | `3000` | Aynı sınırın son 24 saat için olanı. Pozitif tam sayı değilse uygulama açılmaz |
 | `PLACE_MAINTENANCE_ENABLED` | hayır | `true` | 15 dakikada bir bakım: süresi geçmiş yetkili oturumları ve dönülmemiş e-skylab girişlerini siler, düz kalmış giriş değerlerini özetler (aşağıya bakın) |
 | `PLACE_ELEVATED_SESSION_TTL` | hayır | `8h` | Admin ya da moderatör yetkili oturumun ömrü (`30m`, `8h` gibi); sonra oturum biter ve yeni girişte roller Keycloak'tan yeniden okunur (aşağıya bakın) |
 | `RETENTION_SWEEP_MODE` | hayır | `dry-run` | Günlük imha işi: `off`, `dry-run` (yalnız sayar) ya da `apply` (siler/boşaltır). Başka bir değerde uygulama açılmaz (aşağıya bakın) |
@@ -307,7 +315,7 @@ Her ret `{"success":false,"message":"...","code":"..."}` gövdesi ve koda uyan H
 |---|---|
 | `400` | `color_invalid`, `pixel_outside_canvas`, `pixel_request_invalid` (hücre numarası eskimiş ya da bozuk), `turnstile_failed`, `turnstile_expired`, `turnstile_mismatch` (üçünde de Turnstile yeniden çözülür), `fill_area_invalid`, `final_pixels_invalid`, `cannot_ban_self`, `whitelist_lifecycle_invalid` |
 | `401` | `session_not_found`, `session_ended` |
-| `403` | `banned`, `school_mail_required`, `other_origin` |
+| `403` | `banned`, `school_mail_required`, `other_origin`, `cannot_ban_admin` (oturumu açık bir yöneticiyi yalnız başka bir yönetici yasaklar) |
 | `404` | `user_not_found`, `token_not_found`, `pixel_not_found`, `final_pixel_not_found`, `whitelist_entry_not_found`, `user_not_banned` ve `ip_not_banned` (yasak kaldırırken) |
 | `409` | `user_already_banned`, `ip_already_banned`, `whitelist_restore_conflict` |
 | `429` | `pixel_cooldown` (iki piksel arasında 3 saniye) |
@@ -316,6 +324,19 @@ Her ret `{"success":false,"message":"...","code":"..."}` gövdesi ve koda uyan H
 Bir soruya verilen "yok" cevabı hata değildir, `200` ve `success:false` ile gelir: `getPixelsBetweenDates`'te `no_pixels_found`, `isUserBanned` ve `isIpBanned`'da `user_not_banned` ve `ip_not_banned`.
 
 Servise varmadan reddedilen ve beklenmedik hatayla biten isteklerin cevabı RFC 9457 (`application/problem+json`) biçimindedir ve aynı `success`, `message`, `code` alanlarını da taşır (`ApiErrors`): `request_malformed`, `param_missing` ve `param_invalid` (`param` alanın adıdır), `not_found`, `method_not_allowed`, `request_invalid`, `internal_error` (`500`; neden yalnız logdadır).
+
+### Giriş mailini gönderen
+
+`PLACE_MAIL_SENDER` giriş bağlantısını kimin gönderdiğini seçer. Giriş modundan (`PLACE_LOGIN_MODE`) ayrıdır.
+
+- **`smtp` (varsayılan):** Place maili kendisi, SMTP kullanıcısı ve parolasıyla gönderir (`SPRING_MAIL_*`).
+- **`skynotify`:** mail, platformun mail servisi SkyNotify'dan çıkar; Place'te mail parolası durmaz ve `SPRING_MAIL_*` gerekmez. Place, servis hesabının (`KEYCLOAK_SERVICE_CLIENT_ID`) kısa ömürlü token'ıyla `POST /v1/mail_tasks/single` ucunu çağırır. Metin SkyNotify'ın `account.place-login-link` şablonundadır; Place yalnız adresi ve bağlantıyı (`loginLink`) verir. Mail izlenmez; SkyNotify adresi ve bağlantıyı gönderince siler (`erase_after_send`).
+
+`skynotify` için önce hazır olması gerekenler: Keycloak'ta `place-service` istemcisinin (yalnız servis hesabı) `skynotify:access` ve `skynotify:mails:send` rolleri, SkyNotify'da sistem şablonu `account.place-login-link`. Ayar eksikse uygulama eksik değişkeni söyleyerek açılmaz; kendiliğinden SMTP'ye dönmez.
+
+- SkyNotify yanıt vermezse ya da `5xx` dönerse aynı istek bir kez daha, aynı `Idempotency-Key` ile gönderilir; ilk istek alınmışsa ikinci mail çıkmaz. Token reddedilirse (`401`) yenisi alınıp bir kez daha denenir. Başka bir ret (`403`: rol yok, `404`: şablon yok) yeniden denenmez.
+- İkinci deneme de olmazsa kişi SMTP'deki yanıtın aynısını alır: `503`, `mail_not_sent`. SkyNotify maili kesin almadıysa (bağlantı kurulamadı, token alınamadı, `4xx`, `500`, `503`) bağlantı kaydı silinir, sınırlara sayılmaz. İki denemeden birinin yanıtı kaybolduysa (zaman aşımı, kopan bağlantı, vekilin `502`/`504` yanıtı) mail yine de gelebilir: kayıt kalır, gelen maildeki bağlantı çalışır ve sınırlara sayılır. Kişi yeniden isterse yeni bir bağlantı, yeni bir mail olur.
+- Başarı, SkyNotify'ın maili kuyruğuna aldığı demektir; mail kısa süre sonra gider. Sonradan geri dönen mailden Place'in haberi olmaz.
 
 ### Giriş
 
@@ -330,12 +351,13 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir ([ADR 0060](https://github.com/s
   |---|---|---|
   | `invalid_school_mail` | `register`, `login` (`400`) | Adres okul adresi değil (`@std.yildiz.edu.tr`) ya da boş |
   | `banned` | `register`, `login`, oturumlu her uç (`403`) | Kişi ya da istek adresi yasaklı |
-  | `rate_limited` | `register` (`429`) | Son bir saatte bu adrese 5, bu ağdan 100 bağlantı gitti |
-  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP); biraz sonra yeniden denenebilir. Bağlantı kaydı yazılmaz, saatlik sınıra sayılmaz |
+  | `rate_limited` | `register` (`429`) | Son bir saatte bu adrese 5 ya da bu ağdan `PLACE_LOGIN_LINKS_PER_IP_PER_HOUR` bağlantı istendi; ya da herkese birlikte `PLACE_LOGIN_LINKS_PER_TEN_MINUTES` (10 dakika) ya da `PLACE_LOGIN_LINKS_PER_DAY` (24 saat) doldu |
+  | `mail_not_sent` | `register` (`503`) | Mail gönderilemedi (SMTP ya da SkyNotify); biraz sonra yeniden denenebilir. Bağlantı kaydı silinir, sınırlara sayılmaz; yalnız servisin yanıtı kaybolduysa kalır, çünkü mail yine de gelebilir |
   | `mail_login_closed` | `register`, `login` (`403`) | `eskylab` modu: e-skylab ile girilmeli |
   | `login_link_invalid` | `login` (`400`) | Bağlantı bilinmiyor, süresi dolmuş ya da (tek kullanımlık kipte) kullanılmış: yeni bağlantı istenmeli |
   | `session_ended` | oturumlu her uç (`401`) | Yetkili oturumun süresi doldu; yeniden giriş (sessiz e-skylab girişi yeter) |
 - Mailden gelen bağlantı (`/play?token=...`) `PLACE_LOGIN_LINK_TTL` kadar geçerlidir. `POST /api/users/login` her başarılı açılışta `user_token` çerezine yeni, rastgele bir oturum değeri yazar; bağlantının kendi değeri hiçbir zaman oturum olmaz. `PLACE_LOGIN_LINK_SINGLE_USE=false` (varsayılan) iken bağlantı süresi dolana kadar yeniden giriş yapar, çünkü Outlook'un bağlantı tarayıcısı bağlantıyı öğrenciden önce açabilir; frontend girişi açık bir tıklamaya bağladığında `true` yapılır ve bağlantı yalnız bir kez giriş yapar. Süresi dolmuş ya da bilinmeyen bir bağlantı (tek kullanımlık kipte kullanılmış olan da) `{"success":false,...}` döner. Bir adrese saatte en çok 5 bağlantı gider; oturumlar bu sayıya girmez.
+- Sınırlar aynı anda gelen isteklerde ve birden çok kopyada da tutar: bağlantının kaydı mailden önce, sayımla aynı kısa işlemde ve herkes için tek bir Postgres kilidi altında yazılır; mail beklenirken kilit ve bağlantı tutulmaz. Mail kesin gitmediyse kayıt silinir. Süreç o arada ölürse kayıt kalır ve sınırın süresi (10 dakika, bir saat, bir gün) dolunca sayılmaz olur.
 - Çıkış her oturumda `POST /api/auth/eskylab/logout`'tur (form gönderimi, aşağıya bakın): mail oturumunu kapatıp frontend'e, e-skylab oturumunu Keycloak'ta da kapatıp frontend'e döner. `GET /api/users/logout` (fetch) canlı frontend için bir sürüm daha durur: yalnız Place oturumunu kapatır (kayıt ve `user_token`, `isAdmin` çerezleri silinir), Keycloak'a istek gitmez; cevapta `Deprecation: true` olur ve log yalnız sayıyı yazar. Frontend forma geçince kaldırılır.
 - `GET /api/auth/session` frontend'in ekranlarını seçmesi içindir: oturum yoksa `{"loggedIn":false}`; varsa okul adresi, kaynak (`mail`/`eskylab`), rol (`user`/`moderator`/`admin`) ve yetkili oturumda bitiş (`endsAt`). Bitmiş yetkili oturumla gelen istek (bu uç dahil) `401` ve `session_ended` alır.
 
@@ -357,7 +379,7 @@ Giriş yöntemi `PLACE_LOGIN_MODE` ile seçilir ([ADR 0060](https://github.com/s
 
 - Yasaklı kullanıcı ve yasaklı adres (yukarıdaki istemci adresi) her kapıda durur: bağlantı isteme (`register`), bağlantıyı açma (`login`; yasaktan önce gönderilmiş bağlantı da), e-skylab girişi (frontend'e `?sso=banned`) ve oturumla gelen her istek.
 - Oturumla gelen istekte: yasaklı kullanıcının oturumu biter (kayıt ve çerezler silinir); yasaklı adresten kullanılan oturum bu istekte sayılmaz ama silinmez. Oturum isteyen uçlar `403` ve `{"success":false,"message":"Bu kullanıcı yasaklı!"}` (ya da IP mesajı) döner; herkese açık uçlar çalışır.
-- Adres yasağı yetkili oturumu ve Place rolü olan e-skylab girişini durdurmaz: ortak bir ağda (kampüs) bir moderatör yasağı kaldıracak uca giremez hâle gelmesin. Kişi kendini yasaklayamaz.
+- Adres yasağı yetkili oturumu (piksel koymayı da) ve Place rolü olan e-skylab girişini durdurmaz: ortak bir ağda (kampüs) bir moderatör yasağı kaldıracak uca giremez hâle gelmesin. Kişi kendini yasaklayamaz.
 - Moderatör ve admin uçları (`/api/bans/**`): `POST banUser?schoolMail=&reason=`, `POST banIp?ip=&reason=`, `POST unbanUser?schoolMail=[&reason=]`, `POST unbanIp?ip=[&reason=]`, `GET getBannedUsers`, `GET getBannedIps`, `GET getAuditLog`, `GET isUserBanned`, `GET isIpBanned`.
 - Her yasaklama, yasak kaldırma ve whitelist değişikliği `moderation_audit_log`'a yazılır (eylem, hedef, gerekçe, yapanın Place kullanıcı kimliği ve oturum rolü, zaman) ve hiç değişmez; yasak kaldırılınca `banned_users`/`banned_ips` satırı silinir, geçmişi bu kayıt tutar. Uygulama logunda yalnız eylem ve yapan görünür, hedef (adres, e-posta) görünmez.
 
@@ -371,7 +393,7 @@ Metrikler Prometheus metnidir ve yalnız yönetim portundadır: `MANAGEMENT_SERV
 
 - Uygulama `MANAGEMENT_SERVER_PORT` yoksa ya da `SERVER_PORT` ile aynıysa açılmaz (metrikler Traefik'in yayımladığı porta düşmesin).
 - Sunucuda okumak için (imajda `curl` yok, BusyBox `wget` var): `docker exec <Place görevinin konteyneri> wget -qO- http://localhost:8081/actuator/prometheus | grep place_mail_send_total`. Bu sayacı okuyup uyaran bir okuyucu henüz kurulmadı (core'un okuyucuları gibi).
-- `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları yazılır (`MailSendException < MailConnectException < …`), adres yazılmaz.
+- `place_mail_send_total{result="sent"|"failed"}`: gönderilmeye çalışılan mailler. `failed` artıyorsa SMTP'ye (ya da SkyNotify'a) ulaşılamıyor ya da giriş reddediliyor: kişiler giriş bağlantısı alamaz (`mail_not_sent`). Her başarısız gönderim logda `ERROR` satırıdır; yalnız istisna sınıfları (`MailSendException < MailConnectException < …`) ya da SkyNotify'ın durum kodu yazılır, adres yazılmaz.
 - `http_server_requests_seconds{method,uri,status,outcome,exception}`: API isteklerinin süresi, platformun histogram kovalarıyla (`_bucket`, 5 ms … 10 s); gecikme yüzdelikleri ve altın sinyaller (istek sayısı, hata oranı, gecikme) bundan hesaplanır. `uri` yol şablonudur (`/api/pixelLogs/{id}` gibi), ham yol değil; eşleşmeyen istekte `UNKNOWN`, `NOT_FOUND` ya da `REDIRECTION` olur (sözleşmedeki `unmatched` yerine). Boot bir de `exception` etiketi ekler (istisna sınıfının adı, yoksa `none`). `GET /health` sayılmaz. Ad ve etiketler Spring Boot'unkidir; sözleşmedeki `http_server_request_duration_seconds{method,route,status_code}` adına izleme tarafında dönüştürülür.
 
 #### Loglar ve izler
@@ -381,8 +403,8 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
 - **Loglar** stdout'a, satır başına bir JSON nesnesi (Spring Boot'un yapılandırılmış logu, platformun alanlarıyla: `PlaceLogFormat`); dosyaya yazılmaz. Alanlar: `time` (UTC, milisaniyeli RFC 3339), `level` (`debug`, `info`, `warn`, `error`), `msg`, `service` (`OTEL_SERVICE_NAME`), `logger`; istek ya da izli bir iş sırasında `request_id`, `trace_id` (32 hex), `span_id` (16 hex); hata satırında `stack_trace`. `dev` profilinde Spring Boot'un düz satırları kalır.
 - **Erişim satırı:** her isteğin sonunda bir `info` satırı: `method`, `route` (eşleşen yol şablonu; eşleşmeyen istekte `unmatched`; ham yol ve sorgu dizesi hiç yazılmaz), `status`, `duration_ms`. `5xx` `error` satırıdır. Async istekler (SockJS'in HTTP aktarımları) satırını istek bitince yazar. `GET /health` ve yönetim portu erişim satırı yazmaz.
 - Loglara sır, token, parola, ham IP, e-posta adresi ve sorgu dizesi yazılmaz.
-- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine eklenir (Cloudflare'e gitmez).
-- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`); loglar OTLP ile gönderilmez, stdout'tan okunur. Spring Security'nin kendi gözlemleri kapalıdır: her istek tek bir sunucu span'i üretir. `OTEL_PROPAGATORS` verilmez; verilirse (ör. `tracecontext,baggage`) baggage açılır ve istemcinin `baggage` başlığı Keycloak'a ve Cloudflare'e iletilir.
+- **İstek kimliği:** `X-Request-Id` başlığı yalnız `^[A-Za-z0-9._-]{1,128}$` ise kabul edilir, değilse yenisi (UUID) üretilir; yanıta geri yazılır, logda `request_id`'dir, Keycloak token isteğine ve SkyNotify isteğine eklenir (Cloudflare'e gitmez).
+- **İzler:** Micrometer Tracing + OpenTelemetry. Yalnız W3C `traceparent`/`tracestate` okunur ve gönderilir (`baggage` yok); gelen `traceparent` sürdürülür, her iz örneklenir (gelen `traceparent` örneklenmemiş diyorsa o istek de örneklenmez). Giden istekler (Turnstile, Keycloak token isteği, SkyNotify) `traceparent` taşır. `GET /health` izlenmez. `OTEL_EXPORTER_OTLP_ENDPOINT` tanımlı değilse izler hiçbir yere gönderilmez. Standart `OTEL_*` değişkenlerini Spring Boot kendisi okur (yukarıdakiler dışında ör. `OTEL_SDK_DISABLED`, `OTEL_EXPORTER_OTLP_HEADERS`); loglar OTLP ile gönderilmez, stdout'tan okunur. Spring Security'nin kendi gözlemleri kapalıdır: her istek tek bir sunucu span'i üretir. `OTEL_PROPAGATORS` verilmez; verilirse (ör. `tracecontext,baggage`) baggage açılır ve istemcinin `baggage` başlığı Keycloak'a ve Cloudflare'e iletilir.
 
 #### Veritabanı şeması
 
@@ -398,6 +420,7 @@ Platformun ortak sözleşmesi (core, SkyMail, SkyNotify ile aynı alanlar):
                         GROUP BY lower(school_mail) HAVING count(*) > 1) t;
   ```
 - **`V3`, Flyway'den önceki veritabanını yenisiyle eşitler:** `authorities.role` denetimini (`CHECK`) kodun rol listesine getirir, büyük harfle kayıtlı okul adreslerini küçük harfe çevirir. Satır silmez; yeni veritabanında bir şey değiştirmez. Listede olmayan bir rol varsa durur ve uygulama açılmaz.
+- **`V4`, `V5`, piksel kayıtları:** `pixel_logs.restored` sütunu (geri getirmenin yazdığı kayıt) ve iki indeks. İndeksler yazmayı durdurmadan kurulur (`CREATE INDEX CONCURRENTLY`); bunun için `V5` işlem dışında koşar ve Flyway kilidi açık bir işlemle değil oturumla tutar (`spring.flyway.postgresql.transactional-lock=false`). Kurulum, o an açık olan işlemlerin (ör. süren bir yedek) bitmesini bekler. Açılış yarıda kesilirse sonraki açılış yarım indeksi silip yeniden kurar. `V5` hata verip `flyway_schema_history`'ye başarısız yazıldıysa uygulama açılmaz: nedeni giderilince o satır silinir (`DELETE FROM flyway_schema_history WHERE version = '5' AND NOT success`) ve uygulama yeniden açılır.
 - Birden çok kopya aynı anda açılabilir: Flyway veritabanında kilit alır, göçü biri koşar, öteki bekler.
 - Yayımlanmış bir göç dosyası değiştirilmez, yenisi eklenir. Dağıtımda eski ve yeni sürüm bir süre aynı veritabanını kullandığı için bir göç önce ekler; eski sürümün kullandığı sütunu ancak sonraki bir yayın kaldırır.
 
@@ -446,6 +469,7 @@ Admin ve moderatör yetkisi yalnız Keycloak'taki `place` istemcisinin client ro
 - Diğer her oturum `ROLE_USER`'dır ve uzun sürer (çerez 1 yıl, sunucuda bitiş yok): mail ile açılanlar (veritabanında admin olsa bile), yetkili oturumlardan önceki sürümlerde açılmış oturumlar ve Place rolü olmayan e-skylab oturumları. Bu girişler `isAdmin` çerezi vermez; önceki bir oturumdan kalmış `isAdmin` çerezini siler.
 - Moderatör ve admin uçları (`SecurityConfig`) ve piksel koyma beklemesinin (3 saniye) atlanması oturumun rolüne bakar.
 - Alan doldurma ve geri getirme de denetim kaydına yazılır (`canvas_fill`, `canvas_bring_back`; alan ve renk).
+- Geri getirme (`bringBackPixels`) alandaki her hücrenin son yerleştirmesini geri alır: hücre ondan önceki rengine, öncesi yoksa beyaza döner; hiç piksel konmamış hücreye dokunulmaz. Değişen her hücre için yapan yöneticiyle bir kayıt yazılır (`pixel_logs.restored`); bu kayıt yerleştirme sayılmaz. Bu yüzden arka arkaya istenirse bir kez geri alır, sonraki bir geri getirme de daha önce geri alınmış rengi getirmez. İş en çok 1000 hücrelik kısa işlemlerle yürür, piksel koyanlar alanın tamamını beklemez; işlemler arasında kısa bir ara vardır, açık ekranlara giden iletiler birikmesin. İstek geldikten sonra konan piksele dokunulmaz. Yarıda kalırsa aynı istek yeniden gönderilir.
 - `place:moderator` kişileri ve pikselleri yönetir: yasaklar, denetim kaydı, piksel kayıtları ("bu pikseli kim koydu"), oturum kayıtları, whitelist, beklemesiz piksel. `place:admin` bunların hepsini ve tuvalin genelini değiştiren işleri yapar: alan doldurma (`fill`), alanı geri getirme (`bringBackPixels`), final resmi yükleme.
 
 #### Final resim
@@ -477,14 +501,14 @@ Backend, Keycloak'ın (realm `e-skylab`) gizli istemcisi `place`'tir ve Authoriz
 mvn test
 ```
 
-CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
+CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers ile Postgres 17 açar, SMTP yerine GreenMail, SkyNotify yerine `FakeSkyNotify` kullanır ve Keycloak yerine `mock-oauth2-server`'ı (`ghcr.io/navikt/mock-oauth2-server`) bir konteynerde açar. Test sınıfları iki JVM'e dağılır; her JVM tek Postgres sunucusu açar (`PostgresTestcontainer`), her uygulama bağlamı onda kendi boş veritabanını alır ve göçleri baştan uygular. Test Postgres'i tmpfs üzerindedir. Cloudflare Turnstile yalnız `PlaceRolesTests`'te sahtesiyle değiştirilir.
 
 | Test | Doğruladığı |
 |---|---|
 | `LoginCodeMailTests` | Giriş mailinin doğru adrese gittiği; bağlantının `PLACE_FRONTEND_URL`'e gittiği |
 | `FrontendTests` | Maildeki bağlantının adresi (ayarlı, sondaki `/`, boşsa production) |
 | `HealthTests`, `HealthControllerTests` | `GET /health`: oturumsuz `200`; havuz doluyken de `200`; veritabanı yoksa, bağlantı geçersizse ya da iki saniyede yanıt gelmezse `503`; aynı anda gelen 50 istek tek yoklamanın yanıtını alır |
-| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği sınırsız bekletmez (SMTP yanıtı 15, Turnstile 5 saniye) |
+| `SlowServicesTests` | Yanıt vermeyen SMTP sunucusu ve Turnstile isteği sınırsız bekletmez (SMTP yanıtı 15, Turnstile 5 saniye); yanıt vermeyen Keycloak mail isteklerini sıraya dizmez |
 | `ConnectionsWhileWaitingTests` | SMTP ya da Turnstile beklenirken veritabanı bağlantısı tutulmaz; bekleme sırasında biten oturum geri gelmez |
 | `LoginModeTests`, `BothLoginModeTests` | Giriş modları |
 | `LoginLinkTests`, `ReusableLoginLinkTests`, `ExpiredLoginLinkTests` | Bağlantının kuralları (tek kullanımlık kip, varsayılan kip, süre) ve eski oturumların çalışmaya devam ettiği |
@@ -494,6 +518,10 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `AnswersTests`, `ApiErrorsTests` | Ret kodlarının HTTP durumu; servise varmadan reddedilen ya da beklenmedik hatayla biten isteklerin cevabı |
 | `LoginRefusalCodeTests` | Mail girişinin her reddindeki `code` ve durum (okul dışı adres, saatlik sınır, bilinmeyen bağlantı) |
 | `MailNotSentTests` | SMTP'ye ulaşılamayınca `mail_not_sent`, adressiz `ERROR` logu, `place_mail_send_total{result="failed"}` ve sayılmayan bağlantı |
+| `SkyNotifyMailTests` | SkyNotify ile gönderim: istek, jetonun yenilenmesi, yanıt kaybolunca aynı anahtarla tek yeniden deneme, ulaşılamayınca `mail_not_sent`, yanıt kaybolunca duran ve çalışan, kesin rette silinen bağlantı, saatlik sınır, adressiz ve bağlantısız log, üç giriş modu |
+| `SmtpAnswerLostTests` | SMTP sunucusu maili aldıktan sonra susar ya da koparsa mail gitmiş olabilir, açık bir rette gitmemiştir |
+| `LoginLinkLimitTests` | Adres, ağ ve toplam (10 dakika, bir gün) sınırlarının aynı anda gelen isteklerde de tuttuğu, ayardan okunduğu, maili hiç gitmemiş bir kaydın bir saat sonra sayılmadığı |
+| `MailSenderSettingsTests` | `PLACE_MAIL_SENDER` yokken SMTP; bilinmeyen değerde ve eksik SkyNotify ayarında uygulamanın açılmadığı |
 | `FinalPixelTests` | Final resmin yüklenmesi (yerine geçme, bozuk hücrede hiçbir şeyin değişmemesi), özet, piksel konunca final rengi |
 | `OpenApiTests` | `/v3/api-docs`'un herkese açık olduğu; Swagger arayüzünün olmadığı |
 | `MetricsPortTests` | Metriklerin yalnız yönetim portunda olduğu; actuator'ın başka ucunun kapalı olduğu |
@@ -506,11 +534,12 @@ CI `mvn -B verify` koşar. Docker çalışıyor olmalı: testler Testcontainers 
 | `DevProfileCorsTests` | `localhost:3000`'in yalnız `dev` profilinde izinli olduğu (tuval soketi dahil) |
 | `WebSocketOriginTests` | Tuval soketinin production'da yalnız frontend'in kökeninden açıldığı (gerçek el sıkışmayla; başka kökenden `403`) |
 | `PixelPlacementTests` | Öğrencinin piksel koyması (mail girişi, Turnstile, `addProtectedPixel`): kayıt, `/topic/pixels` yayını ve kişi başına 3 saniyede bir piksel sınırı, aynı anda gelen isteklerde de |
+| `BringBackPixelsTests` | Alanı geri getirme: ikinci kez istenince geri alınmış rengin gelmemesi, yayınlanan renkler, parça parça işlemler, istek sürerken konan pikselin kalması, hücrenin geçmişi; aralıktaki pikseller (her hücre bir kez, uzun aralıkta bütün tuval); iki sorgunun da kayıt tablosunu baştan sona okumadığı |
 | `WebSocketClientSendTests` | İstemcinin sokette yayın yapamadığı (başka bir izleyiciye ulaşmaz, `ERROR` alır; tek WebSocket mesajına sığdırılmış çok sayıda çerçeve logda tek satır bırakır) ve sunucu yayınlarının frontend'in abonelerine ulaştığı |
 | `ClientIpTests` | İstemci adresinin `X-Forwarded-For`'dan nasıl seçildiği |
 | `TurnstileServiceTests` | Turnstile denetimi yapılamadığında logda tek uyarı satırı (durum kodu; token ve sır yok) |
-| `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı |
-| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi |
+| `BanTests` | Yasakların her kapıda (sahte `X-Forwarded-For`'la da) tuttuğu, yasak kaldırma ve denetim kaydı; moderatörün oturumu açık yöneticiyi yasaklayamadığı, adres yasağının yöneticinin piksel koymasını durdurmadığı |
+| `SchemaMigrationTests` | Göçler: varlıkların anlattığı sütunları kurdukları, boş veritabanı (iki kopya birden), Flyway'den önceki veritabanının istenmeden açılmaması ve yenisiyle aynı kısıtlara varması, çift okul adresinde ve tanınmayan rolde hiçbir şey değişmeden durma, `ddl-auto=update` ile açılan önceki sürümün şemaya bir şey eklememesi, yarıda kesilmiş indeks kurulumunun yeniden yapılması |
 | `FirstLoginTests` | Aynı kişinin aynı anda iki ilk girişinin tek hesap açtığı |
 | `MaintenanceTests` | Bakım işi |
 | `WhitelistLifecycleTests` | Whitelist'in iptal/geri yükleme yaşam döngüsü; adresi boşalmış kaydın da iptal edilip geri yüklenebildiği |

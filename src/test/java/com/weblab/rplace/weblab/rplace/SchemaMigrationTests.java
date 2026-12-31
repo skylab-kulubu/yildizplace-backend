@@ -2,6 +2,7 @@ package com.weblab.rplace.weblab.rplace;
 
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,8 +58,8 @@ class SchemaMigrationTests {
 		var first = CompletableFuture.supplyAsync(this::migrate);
 		var second = CompletableFuture.supplyAsync(this::migrate);
 
-		assertThat(first.join().migrationsExecuted + second.join().migrationsExecuted).isEqualTo(3);
-		assertThat(versions()).containsExactly("1", "2", "3");
+		assertThat(first.join().migrationsExecuted + second.join().migrationsExecuted).isEqualTo(5);
+		assertThat(versions()).containsExactly("1", "2", "3", "4", "5");
 	}
 
 	// What two copies starting together meet now and then, here every time: the other one builds the
@@ -86,9 +87,9 @@ class SchemaMigrationTests {
 
 		var overtakenResult = asTheApplicationDoes(overtaken).migrate();
 
-		assertThat(other.get().migrationsExecuted).isEqualTo(3);
+		assertThat(other.get().migrationsExecuted).isEqualTo(5);
 		assertThat(overtakenResult.migrationsExecuted).isZero();
-		assertThat(versions()).containsExactly("1", "2", "3");
+		assertThat(versions()).containsExactly("1", "2", "3", "4", "5");
 	}
 
 	@Test
@@ -101,7 +102,7 @@ class SchemaMigrationTests {
 
 		// Taken as being at version 1, not built again.
 		assertThat(database.queryForList("SELECT type FROM flyway_schema_history ORDER BY installed_rank", String.class))
-				.containsExactly("BASELINE", "SQL", "SQL");
+				.containsExactly("BASELINE", "SQL", "SQL", "SQL", "SQL");
 		// Addresses only lose their capitals: the version before the migrations looks them up in lowercase.
 		assertThat(addresses()).containsExactly("ali.kaya@std.yildiz.edu.tr", "ayse.yilmaz@std.yildiz.edu.tr");
 		assertThatThrownBy(() -> account("Ali.Kaya@std.yildiz.edu.tr")).hasMessageContaining("users_school_mail_key");
@@ -133,7 +134,7 @@ class SchemaMigrationTests {
 		// Once a person has left one of them, the next start goes through.
 		database.update("DELETE FROM users WHERE school_mail = 'Ayse.Yilmaz@std.yildiz.edu.tr'");
 		migrate();
-		assertThat(versions()).containsExactly("1", "2", "3");
+		assertThat(versions()).containsExactly("1", "2", "3", "4", "5");
 	}
 
 	// Left behind by ddl-auto=update: a CHECK from a shorter list of roles, or the same list as a
@@ -165,6 +166,21 @@ class SchemaMigrationTests {
 		assertThatThrownBy(this::migrateFromBeforeTheMigrations).isInstanceOf(FlywayException.class).hasMessageContaining("authorities_role_check");
 		assertThat(addresses()).containsExactly("Ali.Kaya@std.yildiz.edu.tr");
 		assertThat(versions()).containsExactly("1", "2");
+	}
+
+	// A start cut off while it built an index without a transaction leaves an invalid one behind.
+	@Test
+	void theIndexesOfThePixelLogAreBuiltAgainAfterAStartThatWasCutOff() {
+		Flyway.configure().configuration(configured(dataSource)).target("4").load().migrate();
+		database.execute("CREATE INDEX pixel_logs_placed_at_idx ON pixel_logs (placed_at)");
+		database.execute("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'pixel_logs_placed_at_idx'::regclass");
+
+		migrate();
+
+		assertThat(database.queryForList("""
+				SELECT indexrelid::regclass || ' ' || indisvalid FROM pg_index
+				WHERE indrelid = 'pixel_logs'::regclass AND NOT indisprimary ORDER BY 1""", String.class))
+				.containsExactly("pixel_logs_pixel_id_placed_at_idx true", "pixel_logs_placed_at_idx true");
 	}
 
 	// A rollback: the version before the migrations opens on this schema with ddl-auto=update.
@@ -227,14 +243,18 @@ class SchemaMigrationTests {
 		return asTheApplicationDoes(dataSource).migrate();
 	}
 
-	/** application.properties leaves Flyway's own settings alone. */
 	private static Flyway asTheApplicationDoes(DataSource database) {
-		return Flyway.configure().dataSource(database).load();
+		return configured(database).load();
+	}
+
+	/** The one setting of Flyway's own in application.properties (spring.flyway.postgresql.transactional-lock). */
+	private static FluentConfiguration configured(DataSource database) {
+		return Flyway.configure().configuration(Map.of("flyway.postgresql.transactional.lock", "false")).dataSource(database);
 	}
 
 	/** With SPRING_FLYWAY_BASELINE_ON_MIGRATE=true (README, "Veritabanı şeması"). */
 	private MigrateResult migrateFromBeforeTheMigrations() {
-		return Flyway.configure().dataSource(dataSource).baselineOnMigrate(true).load().migrate();
+		return configured(dataSource).baselineOnMigrate(true).load().migrate();
 	}
 
 	private void account(String schoolMail) {

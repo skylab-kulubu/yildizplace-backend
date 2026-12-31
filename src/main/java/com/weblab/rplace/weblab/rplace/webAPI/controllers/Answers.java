@@ -27,6 +27,7 @@ final class Answers {
             entry(ErrorCodes.TURNSTILE_EXPIRED, HttpStatus.BAD_REQUEST),
             entry(ErrorCodes.TURNSTILE_MISMATCH, HttpStatus.BAD_REQUEST),
             entry(ErrorCodes.CANNOT_BAN_SELF, HttpStatus.BAD_REQUEST),
+            entry(ErrorCodes.CANNOT_BAN_ADMIN, HttpStatus.FORBIDDEN),
             entry(ErrorCodes.WHITELIST_LIFECYCLE_INVALID, HttpStatus.BAD_REQUEST),
 
             entry(ErrorCodes.SESSION_ENDED, HttpStatus.UNAUTHORIZED),
